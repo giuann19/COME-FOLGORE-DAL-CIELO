@@ -1,0 +1,2148 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>FOLGORE 3D - Simulatore Operativo EI</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+        }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background-color: #060907; color: #f8fafc;
+            touch-action: none;
+        }
+        #canvas-container { position: absolute; inset: 0; z-index: 1; }
+        #visor-vignette {
+            position: absolute; inset: 0; pointer-events: none; z-index: 5;
+            background: radial-gradient(circle, rgba(0,0,0,0) 60%, rgba(0,0,0,0.58) 100%);
+            transition: background 0.25s;
+        }
+        #visor-vignette.danger {
+            background: radial-gradient(circle, rgba(0,0,0,0) 35%, rgba(195, 22, 22, 0.8) 100%);
+        }
+        #nvg-overlay {
+            position: absolute; inset: 0; pointer-events: none; z-index: 6;
+            background:
+                repeating-linear-gradient(0deg, rgba(0,255,95,0.07) 0px, rgba(0,255,95,0.07) 1px, transparent 2px, transparent 4px),
+                radial-gradient(circle, rgba(25, 255, 95, 0.16) 44%, rgba(0, 22, 7, 0.94) 94%);
+            mix-blend-mode: screen;
+        }
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; width: 6px; height: 6px;
+            margin: -3px 0 0 -3px; border-radius: 50%;
+            background: rgba(255, 255, 255, 0.65); box-shadow: 0 0 5px rgba(0,0,0,0.95);
+            pointer-events: none; z-index: 8;
+        }
+        /* Glassmorphism Menu su sfondo 3D LIVE */
+        #menu-screen {
+            position: absolute; inset: 0; z-index: 25;
+            display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+            padding: max(env(safe-area-inset-top), 18px) 18px max(env(safe-area-inset-bottom), 20px) 18px;
+            background: linear-gradient(180deg, rgba(6,11,8,0.72) 0%, rgba(6,11,8,0.18) 38%, rgba(6,11,8,0.88) 100%);
+            pointer-events: none;
+        }
+        .menu-header { text-align: center; pointer-events: auto; }
+        .ei-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: rgba(122, 18, 22, 0.82); border: 1px solid rgba(224, 192, 104, 0.6);
+            padding: 4px 12px; border-radius: 20px; font-size: 10.5px; font-weight: 800;
+            letter-spacing: 1.4px; color: #f5dc8c; text-transform: uppercase;
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        }
+        .tricolore-bar { display: inline-flex; width: 18px; height: 8px; border-radius: 2px; overflow: hidden; }
+        .tricolore-bar i { flex: 1; display: block; }
+        .menu-title {
+            font-size: 34px; font-weight: 900; letter-spacing: 3px; margin: 8px 0 2px;
+            background: linear-gradient(180deg, #fff6d6 0%, #e0c068 65%, #a8842c 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 3px 10px rgba(0,0,0,0.9));
+        }
+        .menu-sub {
+            font-size: 11px; letter-spacing: 2.2px; color: #e2e8f0; font-weight: 700;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.9); text-transform: uppercase;
+        }
+        .menu-bottom {
+            width: 100%; max-width: 370px; pointer-events: auto;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .glass-panel {
+            background: rgba(10, 17, 13, 0.72);
+            border: 1px solid rgba(224, 192, 104, 0.38);
+            border-radius: 14px; padding: 14px;
+            backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+        }
+        .stage-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+        .stage-tab {
+            background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #cbd5e1; font-size: 10.5px; font-weight: 800; padding: 9px 4px;
+            border-radius: 8px; cursor: pointer; letter-spacing: 0.4px; transition: all 0.15s;
+        }
+        .stage-tab.active {
+            background: linear-gradient(180deg, #9e1b1b, #691010);
+            border-color: #e0c068; color: #fff; box-shadow: 0 2px 10px rgba(158, 27, 27, 0.55);
+        }
+        .mission-badge {
+            display: inline-block; background: rgba(224, 192, 104, 0.16); color: #f5dc8c;
+            border: 1px solid rgba(224, 192, 104, 0.4);
+            font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 4px;
+            margin-bottom: 5px; letter-spacing: 0.8px;
+        }
+        .btn-primary {
+            width: 100%; padding: 15px 20px; border-radius: 12px; cursor: pointer;
+            background: linear-gradient(180deg, #b32020 0%, #751111 100%);
+            border: 2px solid #e0c068; color: #fff; font-size: 15.5px; font-weight: 900;
+            letter-spacing: 1.5px; text-transform: uppercase;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.25);
+        }
+        .btn-primary:active { transform: scale(0.97); }
+        .btn-sec {
+            width: 100%; padding: 11px 18px; border-radius: 10px; cursor: pointer;
+            background: rgba(20, 30, 24, 0.82); border: 1px solid rgba(255,255,255,0.22);
+            color: #e2e8f0; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;
+        }
+        /* Schermate Debrief & Brevetto */
+        .modal-screen {
+            position: absolute; inset: 0; z-index: 26;
+            background: radial-gradient(circle at top, rgba(64, 14, 16, 0.94), rgba(7, 12, 9, 0.97) 75%);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; padding: 24px; overflow-y: auto;
+        }
+        /* HUD Tattico In-Game */
+        #ui-overlay {
+            position: absolute; inset: 0; z-index: 10; pointer-events: none;
+            display: flex; flex-direction: column; justify-content: space-between;
+            padding: max(env(safe-area-inset-top), 10px) 12px max(env(safe-area-inset-bottom), 12px) 12px;
+        }
+        #compass-bar {
+            width: 236px; height: 24px; margin: 0 auto 6px;
+            background: rgba(7, 14, 10, 0.72); border: 1px solid rgba(224, 192, 104, 0.5);
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+            border-radius: 12px; position: relative; overflow: hidden;
+            font-family: 'SF Mono', 'Courier New', monospace; font-size: 10.5px; font-weight: 800;
+            display: flex; align-items: center; justify-content: center; color: #e2e8f0;
+        }
+        #compass-dz-marker {
+            position: absolute; top: 2px; width: 16px; height: 18px; margin-left: -8px;
+            color: #facc15; font-size: 13px; text-align: center; line-height: 18px;
+            text-shadow: 0 0 8px #facc15; transition: left 0.08s linear;
+        }
+        .hud-top {
+            display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;
+            font-family: 'SF Mono', 'Courier New', monospace; font-size: 11px;
+        }
+        .hud-box {
+            background: rgba(7, 14, 10, 0.72); border: 1px solid rgba(224, 192, 104, 0.45);
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+            padding: 6px 10px; border-radius: 8px; line-height: 1.45; min-width: 114px;
+        }
+        .hud-val { color: #f5dc8c; font-weight: 800; }
+        .top-btns { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+        .mini-btn {
+            pointer-events: auto; background: rgba(7, 14, 10, 0.78);
+            border: 1px solid rgba(224, 192, 104, 0.6); color: #f5dc8c;
+            border-radius: 8px; padding: 5px 9px; font-size: 10.5px; font-weight: 800;
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        }
+        .mini-btn.active { background: #15803d; border-color: #86efac; color: #fff; }
+        #radio-box {
+            margin: 6px auto 0; width: 100%; max-width: 390px;
+            background: rgba(8, 15, 11, 0.78); border: 1px solid rgba(255,255,255,0.12);
+            border-left: 4px solid #e0c068; border-radius: 8px; padding: 8px 12px;
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+        }
+        #radio-box.alert { border-left-color: #ef4444; background: rgba(65, 10, 10, 0.88); }
+        #radio-speaker { font-size: 10px; font-weight: 900; color: #e0c068; letter-spacing: 1px; margin-bottom: 2px; }
+        #radio-text { font-size: 13px; font-weight: 600; color: #fff; line-height: 1.32; }
+        .hud-center {
+            position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; width: 88%; pointer-events: none;
+        }
+        #alert-text {
+            font-size: 24px; font-weight: 900; color: #ff4a4a;
+            text-shadow: 0 3px 12px rgba(0,0,0,0.95); letter-spacing: 1.2px;
+        }
+        #sub-text {
+            font-size: 12px; font-weight: 600; color: #f8fafc;
+            background: rgba(7, 14, 10, 0.76); border: 1px solid rgba(255,255,255,0.16);
+            backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+            padding: 5px 13px; border-radius: 20px; display: inline-block; margin-top: 6px;
+        }
+        #reserve-btn {
+            pointer-events: auto; position: absolute; bottom: 134px; left: 50%; transform: translateX(-50%);
+            width: 232px; padding: 15px 14px; border-radius: 14px;
+            background: repeating-linear-gradient(-45deg, #dc2626, #dc2626 12px, #991b1b 12px, #991b1b 24px);
+            border: 3px solid #facc15; color: #fff; font-size: 16px; font-weight: 900; letter-spacing: 1px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.95);
+            box-shadow: 0 0 28px rgba(250, 204, 21, 0.85), 0 8px 20px rgba(0,0,0,0.8);
+            touch-action: none; z-index: 15; animation: emergencyPulse 0.45s infinite alternate;
+        }
+        #reserve-btn span { display: block; font-size: 10px; color: #fef08a; margin-top: 3px; font-weight: 800; }
+        @keyframes emergencyPulse {
+            from { transform: translateX(-50%) scale(1); box-shadow: 0 0 14px #facc15; }
+            to { transform: translateX(-50%) scale(1.07); box-shadow: 0 0 34px #ef4444; }
+        }
+        .hud-bottom {
+            pointer-events: auto; display: flex; justify-content: space-between; align-items: flex-end;
+            width: 100%; padding-bottom: 4px;
+        }
+        .touch-pad {
+            width: 110px; height: 110px; border-radius: 50%;
+            background: rgba(10, 18, 13, 0.42); border: 2px solid rgba(224, 192, 104, 0.55);
+            backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+            display: flex; align-items: center; justify-content: center; touch-action: none;
+        }
+        .touch-knob {
+            width: 44px; height: 44px; border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #f7e3a1, #a8832c);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.65);
+        }
+        .action-btn {
+            width: 98px; height: 98px; border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #cf2929, #6e0e0e);
+            border: 3px solid #e0c068; color: #fff; font-weight: 900; font-size: 12.5px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.75); text-transform: uppercase;
+            touch-action: none; text-align: center; line-height: 1.15;
+        }
+        .action-btn.tactical { background: radial-gradient(circle at 30% 30%, #2d5932, #152b18); border-color: #86efac; }
+        .action-btn.pulse { animation: pulseBtn 0.7s infinite alternate; }
+        @keyframes pulseBtn {
+            from { transform: scale(1); box-shadow: 0 0 10px #e0c068; }
+            to { transform: scale(1.07); box-shadow: 0 0 26px #ff5555; }
+        }
+        .action-btn:disabled { opacity: 0.36; filter: grayscale(0.8); animation: none; }
+        .brevetto-glow {
+            animation: floatWing 2.5s ease-in-out infinite alternate;
+            filter: drop-shadow(0 0 20px rgba(224, 192, 104, 0.9));
+        }
+        @keyframes floatWing { from { transform: translateY(0) scale(1); } to { transform: translateY(-6px) scale(1.04); } }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="visor-vignette"></div>
+    <div id="nvg-overlay" class="hidden"></div>
+    <div id="crosshair" class="hidden"></div>
+
+    <!-- MENU PRINCIPALE SU SFONDO 3D DAL VIVO -->
+    <div id="menu-screen">
+        <div class="menu-header">
+            <div class="ei-pill">
+                <span class="tricolore-bar"><i style="background:#009246"></i><i style="background:#fff"></i><i style="background:#ce2b37"></i></span>
+                Esercito Italiano • CAPAR Pisa
+            </div>
+            <div class="menu-title">FOLGORE 3D</div>
+            <div class="menu-sub">Brigata Paracadutisti • Simulatore Operativo</div>
+        </div>
+
+        <div class="menu-bottom">
+            <div class="glass-panel">
+                <div class="stage-tabs" id="stage-tabs">
+                    <button class="stage-tab active" data-lvl="1">1. TORRE</button>
+                    <button class="stage-tab" data-lvl="2">2. PISA</button>
+                    <button class="stage-tab" data-lvl="3">3. TATTICO</button>
+                    <button class="stage-tab" data-lvl="4">4. NOTTE</button>
+                </div>
+                <div class="mission-badge" id="menu-stage-badge">FASE 1 DI 4</div>
+                <div id="menu-mission-title" style="font-size:15.5px; font-weight:800; color:#f5dc8c; margin-bottom:4px;"></div>
+                <div id="menu-mission-desc" style="font-size:12.5px; color:#d1d5db; line-height:1.42;"></div>
+            </div>
+            <button class="btn-primary" id="start-btn">INIZIA ADDESTRAMENTO</button>
+            <div style="text-align:center; font-size:10.5px; color:#cbd5e1; text-shadow:0 1px 4px #000;">
+                Trascina lo schermo per guardarti intorno • Joystick a sinistra per manovrare
+            </div>
+        </div>
+    </div>
+
+    <!-- DEBRIEF -->
+    <div id="debrief-screen" class="modal-screen hidden">
+        <div style="width:100%; max-width:340px; display:flex; flex-direction:column; gap:10px;">
+            <h1 id="debrief-status" style="margin:0; font-size:24px; letter-spacing:1.5px;">PROVA SUPERATA!</h1>
+            <div class="glass-panel">
+                <p id="debrief-text" style="font-size:13.5px; line-height:1.5; color:#e2e8f0; margin:0;"></p>
+            </div>
+            <button class="btn-primary" id="next-btn">PROSSIMA FASE</button>
+            <button class="btn-sec" id="retry-btn">RIPETI PROVA</button>
+            <button class="btn-sec" id="menu-btn">TORNA AL MENU</button>
+        </div>
+    </div>
+
+    <!-- CERIMONIA CONSEGNA BREVETTO -->
+    <div id="brevetto-screen" class="modal-screen hidden">
+        <div class="ei-pill" style="margin-bottom:8px;">
+            <span class="tricolore-bar"><i style="background:#009246"></i><i style="background:#fff"></i><i style="background:#ce2b37"></i></span>
+            Caserma Gamerra • Pisa
+        </div>
+        <h1 style="font-size:23px; color:#f5dc8c; margin:4px 0 2px; letter-spacing:2px;">CONSEGNA DEL BREVETTO</h1>
+        <div style="font-size:11.5px; letter-spacing:1.5px; color:#cbd5e1; margin-bottom:10px;">PARACADUTISTA MILITARE DELLA FOLGORE</div>
+
+        <svg class="brevetto-glow" width="215" height="120" viewBox="0 0 240 130" style="margin:6px 0;">
+            <path d="M115 72 C85 68, 45 50, 15 34 C28 52, 42 62, 58 68 C38 66, 26 62, 18 58 C34 74, 58 80, 82 82 C62 84, 48 83, 38 81 C58 92, 86 92, 115 86 Z" fill="#e0c068" stroke="#fff3c4" stroke-width="1.2"/>
+            <path d="M125 72 C155 68, 195 50, 225 34 C212 52, 198 62, 182 68 C202 66, 214 62, 222 58 C206 74, 182 80, 158 82 C178 84, 192 83, 202 81 C182 92, 154 92, 125 86 Z" fill="#e0c068" stroke="#fff3c4" stroke-width="1.2"/>
+            <path d="M96 52 C96 28, 144 28, 144 52 Z" fill="#e0c068" stroke="#fff3c4" stroke-width="1.5"/>
+            <line x1="100" y1="52" x2="120" y2="96" stroke="#e0c068" stroke-width="1.6"/>
+            <line x1="112" y1="52" x2="120" y2="96" stroke="#e0c068" stroke-width="1.6"/>
+            <line x1="128" y1="52" x2="120" y2="96" stroke="#e0c068" stroke-width="1.6"/>
+            <line x1="140" y1="52" x2="120" y2="96" stroke="#e0c068" stroke-width="1.6"/>
+            <polygon points="120,10 124,20 135,20 126,26 129,36 120,30 111,36 114,26 105,20 116,20" fill="#fff3c4" stroke="#b58926" stroke-width="1"/>
+            <rect x="96" y="106" width="16" height="6" fill="#009246"/>
+            <rect x="112" y="106" width="16" height="6" fill="#ffffff"/>
+            <rect x="128" y="106" width="16" height="6" fill="#ce2b37"/>
+        </svg>
+
+        <div class="glass-panel" style="max-width:340px; margin:8px 0 12px; text-align:left;">
+            <div style="font-size:10.5px; color:#f5dc8c; font-weight:800; margin-bottom:4px;">COMANDANTE DI BRIGATA:</div>
+            <p style="font-size:13px; color:#f1f5f9; line-height:1.5; margin:0; font-style:italic;">
+                "Paracadutista, dalla Torre di Ardimento al lancio armato dal C-130J fino al raduno notturno ai VTLM Lince non hai mai arretrato di un passo. Indossa questo Basco Amaranto con onore: oggi sei uno di noi. COME FOLGORE DAL CIELO!"
+            </p>
+        </div>
+
+        <button class="btn-primary" id="salute-btn" style="max-width:340px;">URLA "FOLGORE!" E RICOMINCIA</button>
+    </div>
+
+    <!-- HUD IN GIOCO -->
+    <div id="ui-overlay" class="hidden">
+        <div>
+            <div id="compass-bar">
+                <span id="compass-heading">HDG 180°</span>
+                <div id="compass-dz-marker" style="left:50%;">◆</div>
+            </div>
+
+            <div class="hud-top">
+                <div class="hud-box">
+                    QUOTA: <span id="hud-alt" class="hud-val">14 m</span><br>
+                    VELOCITÀ: <span id="hud-speed">0 km/h</span>
+                </div>
+                <div class="top-btns">
+                    <button class="mini-btn" id="voice-toggle">🔊 VOCE</button>
+                    <button class="mini-btn hidden" id="nvg-toggle">👁️ NVG OFF</button>
+                </div>
+                <div class="hud-box" style="text-align:right;">
+                    VENTO: <span id="hud-wind" style="color:#4ade80; font-weight:800;">CALMO</span><br>
+                    <span id="hud-dist-label">DIST. DZ</span>: <span id="hud-dist" class="hud-val">--</span>
+                </div>
+            </div>
+
+            <div id="radio-box">
+                <div id="radio-speaker">ISTRUTTORE CAPAR</div>
+                <div id="radio-text">Preparati all'addestramento...</div>
+            </div>
+        </div>
+
+        <div class="hud-center">
+            <div id="alert-text"></div>
+            <div id="sub-text" class="hidden"></div>
+        </div>
+
+        <button id="reserve-btn" class="hidden">
+            ⚠️ TIRA RISERVA ⚠️
+            <span>MANIGLIA VENTRALE DI EMERGENZA</span>
+        </button>
+
+        <div class="hud-bottom">
+            <div class="touch-pad" id="joystick-pad">
+                <div class="touch-knob" id="joystick-knob"></div>
+            </div>
+            <button class="action-btn" id="action-btn" disabled>ATTENDI</button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. AUDIO + VOCE MASCHILE DA ISTRUTTORE MILITARE
+        // ==========================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.voiceEnabled = true;
+                this.maleVoice = null;
+                this.initVoices();
+            }
+            initVoices() {
+                if (!('speechSynthesis' in window)) return;
+                const pickMaleItalian = () => {
+                    const voices = window.speechSynthesis.getVoices() || [];
+                    const itVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('it'));
+                    if (itVoices.length === 0) return;
+                    const malePriority = ['luca', 'rocko', 'reed', 'eddy', 'diego', 'cosimo', 'giorgio', 'marco', 'male', 'uomo', 'masch'];
+                    const femaleAvoid = ['alice', 'federica', 'paola', 'elsa', 'flo', 'shelley', 'grandma', 'sandy', 'fiona', 'samantha', 'female'];
+                    for (const key of malePriority) {
+                        const found = itVoices.find(v => v.name.toLowerCase().includes(key));
+                        if (found) { this.maleVoice = found; return; }
+                    }
+                    this.maleVoice = itVoices.find(v => !femaleAvoid.some(f => v.name.toLowerCase().includes(f))) || itVoices[0];
+                };
+                pickMaleItalian();
+                window.speechSynthesis.onvoiceschanged = pickMaleItalian;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                if (!this.maleVoice) this.initVoices();
+            }
+            playRadioSquelch() {
+                this.init();
+                if (!this.ctx) return;
+                const dur = 0.085;
+                const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+                const src = this.ctx.createBufferSource(); src.buffer = buf;
+                const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(1600, this.ctx.currentTime);
+                const gain = this.ctx.createGain(); gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                src.connect(bp); bp.connect(gain); gain.connect(this.ctx.destination);
+                src.start();
+            }
+            speak(speaker, text, rate = 1.08, pitch = 0.74, isAlert = false) {
+                document.getElementById('radio-speaker').innerText = speaker;
+                document.getElementById('radio-text').innerText = text;
+                document.getElementById('radio-box').classList.toggle('alert', isAlert);
+                if (speaker.includes('RADIO') || speaker.includes('DIRETTORE') || speaker.includes('EMERGENZA') || speaker.includes('CAPOSQUADRA')) {
+                    this.playRadioSquelch();
+                }
+                if (!this.voiceEnabled || !('speechSynthesis' in window)) return;
+                try {
+                    if (!this.maleVoice) this.initVoices();
+                    window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(text);
+                    utter.lang = 'it-IT';
+                    if (this.maleVoice) utter.voice = this.maleVoice;
+                    utter.rate = rate;
+                    utter.pitch = Math.max(0.55, Math.min(0.92, pitch));
+                    utter.volume = 1.0;
+                    window.speechSynthesis.speak(utter);
+                } catch (e) {}
+            }
+            playTone(freq, duration, type = 'sine', vol = 0.15) {
+                this.init(); if (!this.ctx) return;
+                const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+                osc.type = type; osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + duration);
+            }
+            playClink() {
+                this.playTone(1480, 0.08, 'triangle', 0.22);
+                setTimeout(() => this.playTone(1920, 0.09, 'sine', 0.18), 70);
+            }
+            playStep() { this.playNoise(0.07, 175, 0.13); }
+            playAlarm() {
+                this.playTone(940, 0.18, 'sawtooth', 0.2);
+                setTimeout(() => this.playTone(680, 0.22, 'sawtooth', 0.2), 200);
+            }
+            playNoise(duration, filterFreq = 220, vol = 0.22) {
+                this.init(); if (!this.ctx) return;
+                const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * duration), this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+                const src = this.ctx.createBufferSource(); src.buffer = buf;
+                const flt = this.ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.setValueAtTime(filterFreq, this.ctx.currentTime);
+                const gain = this.ctx.createGain(); gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.005, this.ctx.currentTime + duration);
+                src.connect(flt); flt.connect(gain); gain.connect(this.ctx.destination);
+                src.start();
+            }
+            playFanfare() {
+                [392, 523.25, 659.25, 783.99].forEach((n, i) => setTimeout(() => this.playTone(n, 0.45, 'triangle', 0.18), i * 180));
+            }
+        }
+        const audio = new SoundEngine();
+
+        document.getElementById('voice-toggle').addEventListener('click', (e) => {
+            audio.voiceEnabled = !audio.voiceEnabled;
+            e.target.innerText = audio.voiceEnabled ? '🔊 VOCE' : '🔇 MUTO';
+            if (!audio.voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+        });
+
+        // ==========================================
+        // 2. GENERATORI PBR HD (VEGETATO EI, BUMP MAP, CASERMA, CIELO, VOLTI)
+        // ==========================================
+        let texVegetato, bumpFabric, texFuselage, bumpMetal, texFlagPatch, texBarracksFacade, texGamerraSign, texMolle;
+        const faceTextures = [];
+
+        function createVegetatoPBR() {
+            const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            // Base autentica Vegetato Esercito Italiano (sabbia calda / khaki)
+            ctx.fillStyle = '#a89670';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Macchie organiche frastagliate (verde oliva, foresta scuro, marrone rossiccio)
+            const palette = [
+                { col: '#5b663c', count: 260, s: 32 },
+                { col: '#69442b', count: 210, s: 26 },
+                { col: '#343f24', count: 190, s: 22 },
+                { col: '#7c8252', count: 140, s: 18 }
+            ];
+            palette.forEach(p => {
+                ctx.fillStyle = p.col;
+                for (let i = 0; i < p.count; i++) {
+                    const x = Math.random() * 512, y = Math.random() * 512;
+                    for (let k = 0; k < 5; k++) {
+                        ctx.fillRect(x + (Math.random()-0.5)*p.s, y + (Math.random()-0.5)*p.s*0.7, 5 + Math.random()*14, 4 + Math.random()*10);
+                    }
+                }
+            });
+            // Trama tessuto ripstop
+            ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1;
+            for (let i = 0; i < 512; i += 8) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+            }
+            const t = new THREE.CanvasTexture(c);
+            t.encoding = THREE.sRGBEncoding;
+            t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2);
+
+            // Bump map tessuto
+            const b = document.createElement('canvas'); b.width = 256; b.height = 256;
+            const bctx = b.getContext('2d');
+            bctx.fillStyle = '#808080'; bctx.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 256; i += 4) {
+                bctx.fillStyle = i % 8 === 0 ? '#989898' : '#6a6a6a';
+                bctx.fillRect(i, 0, 1, 256); bctx.fillRect(0, i, 256, 1);
+            }
+            const bt = new THREE.CanvasTexture(b);
+            bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.repeat.set(6, 6);
+            return { map: t, bump: bt };
+        }
+
+        function createMolleTexture() {
+            const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#5a5a42'; ctx.fillRect(0, 0, 256, 256);
+            for (let y = 16; y < 256; y += 36) {
+                ctx.fillStyle = '#474734'; ctx.fillRect(0, y, 256, 18);
+                ctx.fillStyle = '#333324'; ctx.fillRect(0, y + 18, 256, 3);
+                for (let x = 24; x < 256; x += 32) {
+                    ctx.fillStyle = '#2a2a1e'; ctx.fillRect(x, y, 3, 18);
+                }
+            }
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+            return t;
+        }
+
+        function createFuselagePBR() {
+            const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#475049'; ctx.fillRect(0, 0, 512, 512);
+            // Pannelli rivettati + leggera usura operativa
+            for (let i = 0; i < 600; i++) {
+                ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+                ctx.fillRect(Math.random()*512, Math.random()*512, 30, 12);
+            }
+            ctx.strokeStyle = '#272c28'; ctx.lineWidth = 4;
+            for (let i = 0; i < 512; i += 128) {
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+            }
+            ctx.fillStyle = '#68736a';
+            for (let x = 10; x < 512; x += 24) {
+                for (let y = 10; y < 512; y += 24) ctx.fillRect(x, y, 3, 3);
+            }
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+            t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2);
+            return t;
+        }
+
+        function createBarracksTexture() {
+            const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+            const ctx = c.getContext('2d');
+            // Intonaco ocra toscano tipico delle caserme italiane
+            ctx.fillStyle = '#cdb48a'; ctx.fillRect(0, 0, 512, 256);
+            // Zoccolo in pietra grigia alla base
+            ctx.fillStyle = '#7c7970'; ctx.fillRect(0, 214, 512, 42);
+            // Cornicione orizzontale
+            ctx.fillStyle = '#e3d5ba'; ctx.fillRect(0, 118, 512, 10);
+            ctx.fillRect(0, 0, 512, 12);
+            // Finestre con persiane verdi toscane
+            for (let row = 0; row < 2; row++) {
+                const wy = row === 0 ? 28 : 142;
+                for (let col = 0; col < 6; col++) {
+                    const wx = 26 + col * 80;
+                    // Persiane aperte
+                    ctx.fillStyle = '#2d4732';
+                    ctx.fillRect(wx - 12, wy, 11, 62);
+                    ctx.fillRect(wx + 39, wy, 11, 62);
+                    // Cornice finestra + vetro scuro con riflesso
+                    ctx.fillStyle = '#e8dfd0'; ctx.fillRect(wx - 2, wy - 2, 42, 66);
+                    ctx.fillStyle = '#1b2833'; ctx.fillRect(wx, wy, 38, 62);
+                    ctx.fillStyle = 'rgba(130, 175, 210, 0.28)'; ctx.fillRect(wx + 3, wy + 3, 14, 24);
+                    // Infissi bianchi
+                    ctx.fillStyle = '#d6d3cb';
+                    ctx.fillRect(wx + 18, wy, 2, 62); ctx.fillRect(wx, wy + 30, 38, 2);
+                }
+            }
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+            t.wrapS = THREE.RepeatWrapping; t.repeat.set(2, 1);
+            return t;
+        }
+
+        function createGamerraSignTexture() {
+            const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#5c1215'; ctx.fillRect(0, 0, 512, 96);
+            ctx.strokeStyle = '#e0c068'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, 504, 88);
+            ctx.fillStyle = '#f5dc8c'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('C.A.P.A.R. • CASERMA GAMERRA', 256, 44);
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px sans-serif';
+            ctx.fillText('BRIGATA PARACADUTISTI "FOLGORE" - PISA', 256, 74);
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+            return t;
+        }
+
+        function createFaceTexture(skinHex, hasCamoPaint = false, hasBeard = true) {
+            const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = skinHex; ctx.fillRect(0, 0, 256, 128);
+            ctx.fillStyle = '#2a2018';
+            ctx.fillRect(0, 0, 256, 36); ctx.fillRect(0, 32, 68, 56); ctx.fillRect(188, 32, 68, 56);
+
+            if (hasBeard) {
+                ctx.fillStyle = 'rgba(38, 26, 18, 0.3)';
+                ctx.beginPath(); ctx.ellipse(128, 96, 31, 20, 0, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.fillStyle = '#221811';
+            ctx.fillRect(101, 49, 21, 4.5); ctx.fillRect(134, 49, 21, 4.5);
+
+            [112, 144].forEach(ex => {
+                ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.ellipse(ex, 60, 7, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#3b2b1d'; ctx.beginPath(); ctx.arc(ex, 60, 3.2, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#0d0d0d'; ctx.beginPath(); ctx.arc(ex, 60, 1.6, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.fillStyle = 'rgba(110, 66, 44, 0.36)';
+            ctx.fillRect(125, 60, 6, 16); ctx.fillRect(122, 74, 12, 4);
+            ctx.fillStyle = '#8b4e42'; ctx.fillRect(117, 88, 22, 4);
+            ctx.fillStyle = '#5a2d24'; ctx.fillRect(118, 90, 20, 1.5);
+
+            if (hasCamoPaint) {
+                ctx.fillStyle = 'rgba(36, 54, 30, 0.65)';
+                ctx.beginPath(); ctx.ellipse(106, 74, 14, 6, -0.3, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.ellipse(150, 74, 14, 6, 0.3, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = 'rgba(18, 22, 16, 0.58)';
+                ctx.fillRect(110, 44, 36, 5); ctx.fillRect(120, 70, 16, 5);
+            }
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+            return t;
+        }
+
+        function createFlagPatchTexture() {
+            const c = document.createElement('canvas'); c.width = 64; c.height = 42;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#009246'; ctx.fillRect(0, 0, 21, 42);
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(21, 0, 22, 42);
+            ctx.fillStyle = '#ce2b37'; ctx.fillRect(43, 0, 21, 42);
+            ctx.strokeStyle = '#1f241f'; ctx.lineWidth = 4; ctx.strokeRect(0, 0, 64, 42);
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+            return t;
+        }
+
+        function createGroundPBR(isNight) {
+            const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = isNight ? '#0a140d' : '#4a6035'; ctx.fillRect(0, 0, 1024, 1024);
+            // Campi coltivati, prati e terre toscane
+            const cols = isNight
+                ? ['#0d1a11', '#08100a', '#122116']
+                : ['#536b3a', '#3f542c', '#6b7242', '#7a6c49', '#374a28', '#5e6b3d'];
+            for (let i = 0; i < 240; i++) {
+                ctx.fillStyle = cols[i % cols.length];
+                ctx.fillRect(Math.random()*1024, Math.random()*1024, 45 + Math.random()*130, 45 + Math.random()*130);
+            }
+            // Micro-dettaglio erba/terreno
+            for (let i = 0; i < 5500; i++) {
+                ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,220,0.05)';
+                ctx.fillRect(Math.random()*1024, Math.random()*1024, 3, 3);
+            }
+            // Strade e piste d'atterraggio
+            ctx.strokeStyle = isNight ? '#1b241d' : '#69665e'; ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.moveTo(0, 512); ctx.lineTo(1024, 512);
+            ctx.moveTo(512, 0); ctx.lineTo(512, 1024);
+            ctx.stroke();
+
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+            t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16);
+            return t;
+        }
+
+        function createSkyDome(isNight) {
+            const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, 512);
+            if (isNight) {
+                grad.addColorStop(0.0, '#02050a');
+                grad.addColorStop(0.42, '#071321');
+                grad.addColorStop(0.55, '#0d1e2b');
+                grad.addColorStop(1.0, '#04080c');
+            } else {
+                // Cielo limpido toscano con orizzonte caldo dorato
+                grad.addColorStop(0.0, '#164d8c');
+                grad.addColorStop(0.32, '#4a8bc7');
+                grad.addColorStop(0.48, '#a6cce8');
+                grad.addColorStop(0.54, '#f0dfc2');
+                grad.addColorStop(1.0, '#8ba685');
+            }
+            ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 512);
+
+            if (isNight) {
+                ctx.fillStyle = '#ffffff';
+                for (let i = 0; i < 320; i++) {
+                    const s = Math.random() < 0.15 ? 2 : 1;
+                    ctx.globalAlpha = 0.35 + Math.random() * 0.65;
+                    ctx.fillRect(Math.random()*512, Math.random()*230, s, s);
+                }
+                ctx.globalAlpha = 1;
+                // Luna
+                const mg = ctx.createRadialGradient(360, 120, 4, 360, 120, 32);
+                mg.addColorStop(0, '#ffffff'); mg.addColorStop(0.35, 'rgba(210,230,255,0.6)'); mg.addColorStop(1, 'rgba(210,230,255,0)');
+                ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(360, 120, 32, 0, Math.PI*2); ctx.fill();
+            } else {
+                // Alone solare realistico
+                const sg = ctx.createRadialGradient(360, 185, 6, 360, 185, 78);
+                sg.addColorStop(0, '#fffdf2'); sg.addColorStop(0.25, 'rgba(255,244,200,0.65)'); sg.addColorStop(1, 'rgba(255,244,200,0)');
+                ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(360, 185, 78, 0, Math.PI*2); ctx.fill();
+            }
+
+            const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+            const dome = new THREE.Mesh(
+                new THREE.SphereGeometry(2100, 32, 20),
+                new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })
+            );
+            return dome;
+        }
+
+        // ==========================================
+        // 3. MISSIONI & STATO DI GIOCO
+        // ==========================================
+        const MISSIONS = {
+            1: {
+                badge: "FASE 1 DI 4 • CAPAR PISA",
+                title: "TORRE DI ARDIMENTO (CASERMA GAMERRA)",
+                desc: "Addestramento base alla Caserma Gamerra di Pisa. Sali sulla torre da 14m con l'istruttore dal Basco Amaranto e i compagni in Vegetato: prepara la postura, salta sul cavo ed esegui la capovolta.",
+                type: "TOWER", alt: 14.5, windX: 0, windZ: 0, windLabel: "CALMO",
+                malfunctionChance: 0, night: false, armed: false, camoFace: false
+            },
+            2: {
+                badge: "FASE 2 DI 4 • LANCIO DI BREVETTO",
+                title: "1° LANCIO DA C-130J + RADUNO (520m)",
+                desc: "Parti seduto nel C-130J della 46ª Brigata Aerea. Esegui gli ordini del Direttore di Lancio, lanciati da 520m, sgancia la calotta a terra e raggiungi con l'ARX-160 i compagni ai VTLM Lince.",
+                type: "AIRCRAFT", alt: 520, windX: 1.5, windZ: -0.7, windLabel: "NW 7 kt",
+                malfunctionChance: 0.25, night: false, armed: true, camoFace: false
+            },
+            3: {
+                badge: "FASE 3 DI 4 • EMERGENZA IN VOLO",
+                title: "LANCIO TATTICO ARMATO (ALTOPASCIO - 620m)",
+                desc: "Lancio armato di reparto con anomalia alla calotta principale in apertura! Tira la maniglia della riserva ventrale, atterra nella DZ e completa il raduno armato ai Lince.",
+                type: "AIRCRAFT", alt: 620, windX: 3.0, windZ: -1.5, windLabel: "NE 14 kt",
+                malfunctionChance: 1.0, night: false, armed: true, camoFace: true
+            },
+            4: {
+                badge: "FASE 4 DI 4 • INFILTRAZIONE NOTTURNA",
+                title: "OPERAZIONE NOTTURNA NVG (720m)",
+                desc: "Infiltrazione notturna dietro le linee da 720m con Visore Notturno (NVG). Orientati con la bussola verso gli strobo IR, sgancia la calotta e raggiungi la squadra per il Brevetto finale!",
+                type: "AIRCRAFT", alt: 720, windX: -3.6, windZ: 1.9, windLabel: "SW 18 kt",
+                malfunctionChance: 0.5, night: true, armed: true, camoFace: true
+            }
+        };
+
+        const Game = {
+            level: 1, phase: 'MENU',
+            pos: { x: 0, y: 14.5, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+            target: { x: 0, y: 0, z: 33 }, rallyPos: { x: 26, y: 0, z: 195 },
+            yaw: 0, pitch: 0, joyX: 0, joyY: 0,
+            jumpStartTime: 0, lastCountStep: 0, flared: false,
+            hasMalfunction: false, usedReserve: false, lowAltWarned: false,
+            alarmTick: 0, nvgOn: false, isADS: false, walkPhase: 0, stepTimer: 0,
+            cabinState: 'SEATED', menuAngle: 0, timers: []
+        };
+
+        function clearTimers() { Game.timers.forEach(t => clearTimeout(t)); Game.timers = []; }
+        function addTimer(fn, ms) { Game.timers.push(setTimeout(fn, ms)); }
+
+        // ==========================================
+        // 4. MODELLI 3D SCOLPITI E REALISTICI
+        // ==========================================
+        let scene, camera, renderer, hemiLight, sunLight, skyDome;
+        let worldGroup, aircraftGroup, exteriorC130, towerGroup, playerChute, reserveChute, fpGearRig, fpWeaponRig;
+        let cabinTeammates = [], skyTeammates = [], groundSquad = [], propsMeshes = [], smokeParticles = [];
+        let jumpLightMesh = null, irBeaconLight = null, rallyBeaconMesh = null, flagMesh = null, windsockMesh = null;
+
+        function setCastShadow(obj) {
+            obj.traverse(ch => { if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; } });
+            return obj;
+        }
+
+        // Beretta ARX-160 scolpito con Aimpoint Red-Dot e PEQ-15
+        function createARX160(withRedDot = false) {
+            const g = new THREE.Group();
+            const polyMat = new THREE.MeshStandardMaterial({ color: 0x20231f, roughness: 0.65, metalness: 0.12 });
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0x383d39, metalness: 0.78, roughness: 0.3 });
+            const tanMat = new THREE.MeshStandardMaterial({ color: 0x7d6e53, roughness: 0.78 });
+
+            const upper = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.088, 0.42), polyMat); upper.position.y = 0.01;
+            const lower = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.05, 0.28), polyMat); lower.position.set(0, -0.04, -0.02);
+            const handguard = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.25, 12), polyMat);
+            handguard.rotation.x = Math.PI / 2; handguard.position.set(0, 0.008, 0.25);
+
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.016, 0.5), metalMat); rail.position.set(0, 0.062, 0.06);
+            const opticMount = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.035, 0.058), metalMat); opticMount.position.set(0, 0.085, -0.02);
+            const opticTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.115, 14, 1, true), metalMat);
+            opticTube.rotation.x = Math.PI / 2; opticTube.position.set(0, 0.112, -0.02);
+            g.add(upper, lower, handguard, rail, opticMount, opticTube);
+
+            if (withRedDot) {
+                const lens = new THREE.Mesh(
+                    new THREE.CircleGeometry(0.022, 14),
+                    new THREE.MeshBasicMaterial({ color: 0x224466, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+                );
+                lens.position.set(0, 0.112, 0.03);
+                const redDot = new THREE.Mesh(new THREE.SphereGeometry(0.003, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff1e1e }));
+                redDot.position.set(0, 0.112, -0.02);
+                g.add(lens, redDot);
+            }
+
+            const frontSight = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.034, 0.016), metalMat); frontSight.position.set(0, 0.084, 0.31);
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.29, 10), metalMat);
+            barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.012, 0.42);
+            const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.014, 0.055, 10), metalMat);
+            muzzle.rotation.x = Math.PI / 2; muzzle.position.set(0, 0.012, 0.56);
+            const stock = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.105, 0.25), polyMat); stock.position.set(0, -0.01, -0.32);
+            const buttpad = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.12, 0.022), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.95 }));
+            buttpad.position.set(0, -0.012, -0.44);
+            const mag = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.165, 0.072), tanMat); mag.position.set(0, -0.115, 0.08); mag.rotation.x = 0.18;
+            const grip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.11, 0.048), polyMat); grip.position.set(0, -0.09, -0.11); grip.rotation.x = -0.25;
+            const peq = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.082), tanMat); peq.position.set(0.042, 0.02, 0.24);
+            const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.035, 6), metalMat);
+            bolt.rotation.z = Math.PI / 2; bolt.position.set(0.042, 0.025, 0.06);
+
+            g.add(frontSight, barrel, muzzle, stock, buttpad, mag, grip, peq, bolt);
+            return g;
+        }
+
+        function buildFirstPersonWeaponRig() {
+            if (fpWeaponRig) camera.remove(fpWeaponRig);
+            fpWeaponRig = new THREE.Group();
+
+            const camoMat = new THREE.MeshStandardMaterial({ map: texVegetato, bumpMap: bumpFabric, bumpScale: 0.008, roughness: 0.88 });
+            const gloveMat = new THREE.MeshStandardMaterial({ color: 0x1a1c19, roughness: 0.82 });
+            const watchMat = new THREE.MeshStandardMaterial({ color: 0x141714, roughness: 0.35, metalness: 0.6 });
+
+            const rifle = createARX160(true);
+            rifle.rotation.y = Math.PI;
+            fpWeaponRig.add(rifle);
+
+            const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.054, 0.38, 12), camoMat);
+            armR.position.set(0.11, -0.19, 0.28); armR.rotation.set(1.15, 0.22, -0.35);
+            const handR = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), gloveMat);
+            handR.scale.set(0.85, 1.0, 1.15); handR.position.set(0.015, -0.09, 0.11);
+            fpWeaponRig.add(armR, handR);
+
+            const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.052, 0.44, 12), camoMat);
+            armL.position.set(-0.16, -0.18, 0.06); armL.rotation.set(1.22, -0.45, 0.42);
+            const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.032, 12), watchMat);
+            watch.position.set(-0.075, -0.1, -0.11); watch.rotation.set(1.22, -0.45, 0.42);
+            const dial = new THREE.Mesh(new THREE.CircleGeometry(0.018, 10), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+            dial.position.set(-0.06, -0.06, -0.11); dial.rotation.x = -Math.PI / 2;
+            const handL = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 10), gloveMat);
+            handL.scale.set(1.0, 0.82, 1.15); handL.position.set(-0.015, -0.045, -0.22);
+            fpWeaponRig.add(armL, watch, dial, handL);
+
+            fpWeaponRig.position.set(0.19, -0.22, -0.42);
+            fpWeaponRig.visible = false;
+            camera.add(fpWeaponRig);
+        }
+
+        // Soldato Folgore scolpito (articolazioni arrotondate, Vegetato PBR, MOLLE, Basco Amaranto con fregio)
+        function createDetailedSoldier(opts = {}) {
+            const { hasBeret = false, isDL = false, armed = true, seated = false, kneeling = false, hasChutePack = true, camoFace = false, faceIdx = 0 } = opts;
+            const g = new THREE.Group();
+
+            const camoMat = new THREE.MeshStandardMaterial({ map: texVegetato, bumpMap: bumpFabric, bumpScale: 0.01, roughness: 0.9 });
+            const vestMat = new THREE.MeshStandardMaterial({ map: texMolle, bumpMap: bumpFabric, bumpScale: 0.012, roughness: 0.86 });
+            const pouchMat = new THREE.MeshStandardMaterial({ color: 0x454733, roughness: 0.86 });
+            const bootMat = new THREE.MeshStandardMaterial({ color: 0x6f5a3e, roughness: 0.92 });
+            const soleMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.95 });
+            const blackMat = new THREE.MeshStandardMaterial({ color: 0x1b1d1b, roughness: 0.65 });
+            const beretMat = new THREE.MeshStandardMaterial({ color: 0x821318, roughness: 0.78 }); // Amaranto Folgore
+            const patchMat = new THREE.MeshBasicMaterial({ map: texFlagPatch });
+
+            const bodyPivot = new THREE.Group();
+            g.add(bodyPivot);
+
+            // Bacino arrotondato
+            const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.22, 12), camoMat);
+            pelvis.scale.set(1.15, 1, 0.78); pelvis.position.y = 0.91;
+            const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.055, 12), pouchMat);
+            belt.scale.set(1.16, 1, 0.8); belt.position.y = 0.99;
+            bodyPivot.add(pelvis, belt);
+
+            function makeLeg(side) {
+                const hip = new THREE.Group();
+                hip.position.set(side * 0.13, 0.88, 0);
+                const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), camoMat);
+                const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.44, 12), camoMat);
+                thigh.position.y = -0.22;
+                hip.add(hipJoint, thigh);
+
+                const knee = new THREE.Group();
+                knee.position.y = -0.44;
+                const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), camoMat);
+                const pad = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), blackMat);
+                pad.scale.set(1.0, 1.15, 0.65); pad.position.set(0, 0, 0.068);
+                const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.38, 12), camoMat);
+                shin.position.y = -0.19;
+                const boot = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.13, 0.24), bootMat);
+                boot.position.set(0, -0.37, 0.045);
+                const sole = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.035, 0.255), soleMat);
+                sole.position.set(0, -0.43, 0.045);
+                knee.add(kneeJoint, pad, shin, boot, sole);
+                hip.add(knee);
+                return { hip, knee };
+            }
+            const legL = makeLeg(-1), legR = makeLeg(1);
+            bodyPivot.add(legL.hip, legR.hip);
+
+            const torsoGroup = new THREE.Group();
+            torsoGroup.position.y = 0.96;
+            // Torso anatomico + Plate Carrier MOLLE
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.185, 0.56, 14), camoMat);
+            torso.scale.set(1.12, 1, 0.72); torso.position.y = 0.28;
+            const plateCarrier = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.29), vestMat);
+            plateCarrier.position.y = 0.30;
+            torsoGroup.add(torso, plateCarrier);
+
+            for (let i = -1; i <= 1; i++) {
+                const p = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.155, 0.065), pouchMat);
+                p.position.set(i * 0.115, 0.21, 0.168);
+                torsoGroup.add(p);
+            }
+            const radioBox = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.17, 0.055), blackMat); radioBox.position.set(-0.18, 0.34, -0.165);
+            const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.56, 6), blackMat); antenna.position.set(-0.18, 0.68, -0.165);
+            torsoGroup.add(radioBox, antenna);
+
+            if (hasChutePack && !isDL) {
+                const mainPack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.54, 0.22), pouchMat); mainPack.position.set(0, 0.30, -0.24);
+                const reservePack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.23, 0.18), vestMat); reservePack.position.set(0, 0.16, 0.24);
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.12, 0.04), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+                handle.position.set(-0.15, 0.16, 0.33);
+                torsoGroup.add(mainPack, reservePack, handle);
+            }
+
+            if (armed && !isDL) {
+                const rifle = createARX160(false);
+                rifle.scale.set(0.88, 0.88, 0.88);
+                if (kneeling) { rifle.position.set(0.1, 0.38, 0.36); }
+                else { rifle.position.set(0.18, 0.24, 0.19); rifle.rotation.set(0.8, 0.3, -0.45); }
+                torsoGroup.add(rifle);
+            }
+
+            function makeArm(side) {
+                const sh = new THREE.Group();
+                sh.position.set(side * 0.28, 0.49, 0);
+                const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), camoMat);
+                const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.068, 0.30, 10), camoMat); upper.position.y = -0.15;
+                const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.066, 8, 8), camoMat); elbow.position.y = -0.30;
+                const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.056, 0.27, 10), camoMat); fore.position.set(0, -0.41, 0.05); fore.rotation.x = -0.32;
+                const glove = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), blackMat); glove.position.set(0, -0.53, 0.11);
+                sh.add(shoulderCap, upper, elbow, fore, glove);
+                if (side === -1) {
+                    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.052, 0.082), patchMat);
+                    patch.position.set(-0.082, -0.06, 0);
+                    sh.add(patch);
+                }
+                return sh;
+            }
+            const armL = makeArm(-1), armR = makeArm(1);
+            torsoGroup.add(armL, armR);
+
+            // Collo + Testa + Volto + Cuffie Peltor + Basco Amaranto / Elmetto Vegetato
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.074, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0xd29c78, roughness: 0.75 }));
+            neck.position.y = 0.59;
+            torsoGroup.add(neck);
+
+            const headGroup = new THREE.Group();
+            headGroup.position.y = 0.71;
+
+            const fTex = faceTextures[(camoFace ? 2 : 0) + (faceIdx % 2)];
+            const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.138, 18, 16), new THREE.MeshStandardMaterial({ map: fTex, roughness: 0.72 }));
+            headMesh.scale.set(0.95, 1.06, 1.0); headMesh.rotation.y = -Math.PI / 2;
+            headGroup.add(headMesh);
+
+            const nose = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.044, 6), new THREE.MeshStandardMaterial({ color: 0xd19a76, roughness: 0.75 }));
+            nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.01, 0.136);
+            headGroup.add(nose);
+
+            [-0.134, 0.134].forEach(ex => {
+                const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.036, 12), pouchMat);
+                cup.rotation.z = Math.PI / 2; cup.position.set(ex, -0.01, 0);
+                headGroup.add(cup);
+            });
+            const micBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.14, 6), blackMat);
+            micBoom.rotation.z = Math.PI / 2.2; micBoom.rotation.y = -0.5; micBoom.position.set(-0.08, -0.055, 0.11);
+            headGroup.add(micBoom);
+
+            if (hasBeret) {
+                // Basco Amaranto scolpito con falda laterale destra e fregio dorato Folgore
+                const beretCrown = new THREE.Mesh(new THREE.SphereGeometry(0.152, 16, 10, 0, Math.PI*2, 0, Math.PI*0.58), beretMat);
+                beretCrown.scale.set(1.08, 0.85, 1.05); beretCrown.position.set(0.025, 0.06, 0); beretCrown.rotation.z = -0.28;
+                const beretBand = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.013, 6, 18), blackMat);
+                beretBand.rotation.x = Math.PI / 2; beretBand.position.set(0, 0.055, 0);
+                const fregio = new THREE.Mesh(new THREE.CircleGeometry(0.022, 10), new THREE.MeshStandardMaterial({ color: 0xf2cf66, metalness: 0.85, roughness: 0.25 }));
+                fregio.position.set(-0.055, 0.105, 0.128); fregio.rotation.y = -0.35;
+                headGroup.add(beretCrown, beretBand, fregio);
+            } else {
+                const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.165, 18, 12, 0, Math.PI*2, 0, Math.PI*0.56), camoMat);
+                helmet.scale.set(1.02, 1.0, 1.06); helmet.position.y = 0.04;
+                const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.066, 0.055), blackMat); goggles.position.set(0, 0.088, 0.138);
+                const nvgMount = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.042), blackMat); nvgMount.position.set(0, 0.128, 0.152);
+                const strap = new THREE.Mesh(new THREE.TorusGeometry(0.124, 0.009, 6, 14, Math.PI), blackMat);
+                strap.rotation.z = Math.PI; strap.rotation.x = 0.35; strap.position.set(0, -0.02, 0.02);
+                headGroup.add(helmet, goggles, nvgMount, strap);
+            }
+            torsoGroup.add(headGroup);
+            bodyPivot.add(torsoGroup);
+
+            g.userData.setPose = (pose) => {
+                if (pose === 'SEATED') {
+                    bodyPivot.position.y = -0.36;
+                    legL.hip.rotation.x = -Math.PI / 2.1; legR.hip.rotation.x = -Math.PI / 2.1;
+                    legL.knee.rotation.x = Math.PI / 2.1; legR.knee.rotation.x = Math.PI / 2.1;
+                    armL.rotation.x = -0.5; armR.rotation.x = -0.5;
+                } else if (pose === 'KNEELING') {
+                    bodyPivot.position.y = -0.32;
+                    legL.hip.rotation.x = -Math.PI / 2.1; legL.knee.rotation.x = Math.PI / 2.0;
+                    legR.hip.rotation.x = 0.3; legR.knee.rotation.x = Math.PI / 1.8;
+                    armL.rotation.x = -1.2; armL.rotation.z = 0.35; armR.rotation.x = -1.1; armR.rotation.z = -0.2;
+                } else if (pose === 'STANDING') {
+                    bodyPivot.position.y = 0;
+                    legL.hip.rotation.x = 0; legR.hip.rotation.x = 0; legL.knee.rotation.x = 0; legR.knee.rotation.x = 0;
+                    armL.rotation.x = -0.25; armR.rotation.x = -0.25;
+                } else if (pose === 'HOOKED') {
+                    bodyPivot.position.y = 0;
+                    legL.hip.rotation.x = 0; legR.hip.rotation.x = 0; legL.knee.rotation.x = 0; legR.knee.rotation.x = 0;
+                    armR.rotation.x = -2.4; armL.rotation.x = -0.4;
+                }
+            };
+            g.userData.setPose(kneeling ? 'KNEELING' : (seated ? 'SEATED' : 'STANDING'));
+            g.userData.headGroup = headGroup;
+            return setCastShadow(g);
+        }
+
+        // Iveco VTLM Lince dettagliato (cofano inclinato, passaruota, torretta con scudo, fari, gomme con cerchioni)
+        function createVTLMLince() {
+            const g = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4b563a, roughness: 0.72, metalness: 0.18 });
+            const darkMetal = new THREE.MeshStandardMaterial({ color: 0x222522, roughness: 0.55, metalness: 0.6 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x16252c, roughness: 0.12, metalness: 0.85 });
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x171817, roughness: 0.92 });
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0x414a35, roughness: 0.6, metalness: 0.35 });
+
+            // Telaio inferiore + paraurti rinforzato
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.62, 4.9), darkMetal); chassis.position.y = 0.72;
+            const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.34, 0.36), darkMetal); bumper.position.set(0, 0.86, 2.52);
+            // Cofano motore inclinato anteriore + griglia
+            const hood = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.52, 1.55), bodyMat); hood.position.set(0, 1.32, 1.72); hood.rotation.x = 0.16;
+            const grille = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.42, 0.08), darkMetal); grille.position.set(0, 1.18, 2.48);
+            // Cabina blindata + finestrini laterali + parabrezza blindato diviso
+            const cabLower = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.72, 2.95), bodyMat); cabLower.position.set(0, 1.28, -0.45);
+            const cabUpper = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.86, 2.65), bodyMat); cabUpper.position.set(0, 1.98, -0.35);
+            const wsL = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 0.08), glassMat); wsL.position.set(-0.48, 1.98, 0.99); wsL.rotation.x = -0.22;
+            const wsR = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 0.08), glassMat); wsR.position.set(0.48, 1.98, 0.99); wsR.rotation.x = -0.22;
+            [-1.03, 1.03].forEach(sx => {
+                const sw1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.82), glassMat); sw1.position.set(sx, 2.0, 0.28);
+                const sw2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.72), glassMat); sw2.position.set(sx, 2.0, -0.68);
+                g.add(sw1, sw2);
+            });
+            // Cassone posteriore + ruota di scorta + antenne radio
+            const rearBox = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.86, 0.92), bodyMat); rearBox.position.set(0, 1.48, -2.05);
+            const spareTire = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.28, 16), tireMat);
+            spareTire.rotation.x = Math.PI / 2; spareTire.position.set(0, 1.45, -2.55);
+            const ant1 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 2.2, 6), darkMetal); ant1.position.set(-0.92, 3.0, -1.85);
+            const ant2 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 2.0, 6), darkMetal); ant2.position.set(0.92, 2.9, -1.85);
+
+            // Ralla / Torretta blindata con scudo e mitragliatrice MG/Browning
+            const turretRing = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.54, 0.24, 14), bodyMat); turretRing.position.set(0, 2.52, -0.35);
+            const shield = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.54, 0.08), bodyMat); shield.position.set(0, 2.86, 0.06);
+            const mgBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.55), darkMetal); mgBody.position.set(0, 2.82, 0.15);
+            const mgBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.95, 8), darkMetal);
+            mgBarrel.rotation.x = Math.PI / 2; mgBarrel.position.set(0, 2.84, 0.78);
+
+            // Fari LED anteriori + luci rosse posteriori
+            [-0.78, 0.78].forEach(lx => {
+                const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.15, 0.08), new THREE.MeshBasicMaterial({ color: 0xfff7d6 }));
+                hl.position.set(lx, 1.15, 2.48);
+                const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.08), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+                tl.position.set(lx, 1.12, -2.52);
+                g.add(hl, tl);
+            });
+
+            g.add(chassis, bumper, hood, grille, cabLower, cabUpper, wsL, wsR, rearBox, spareTire, ant1, ant2, turretRing, shield, mgBody, mgBarrel);
+
+            // 4 Ruote off-road con cerchioni e parafanghi
+            [[-1.14, 1.62], [1.14, 1.62], [-1.14, -1.52], [1.14, -1.52]].forEach(([wx, wz]) => {
+                const wGroup = new THREE.Group();
+                const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.38, 18), tireMat); tire.rotation.z = Math.PI / 2;
+                const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.40, 12), rimMat); rim.rotation.z = Math.PI / 2;
+                const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.42, 8), darkMetal); hub.rotation.z = Math.PI / 2;
+                wGroup.add(tire, rim, hub);
+                wGroup.position.set(wx, 0.56, wz);
+                g.add(wGroup);
+            });
+            return setCastShadow(g);
+        }
+
+        // C-130J Super Hercules Esterno (46ª Brigata Aerea Pisa - 4 motori a 6 pale scimitarra + serbatoi)
+        function createExteriorC130() {
+            const g = new THREE.Group();
+            const airMat = new THREE.MeshStandardMaterial({ color: 0x5c675e, roughness: 0.55, metalness: 0.3 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c201d, roughness: 0.7 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x111f26, roughness: 0.15, metalness: 0.85 });
+
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, 22, 18), airMat); body.rotation.x = Math.PI / 2;
+            const nose = new THREE.Mesh(new THREE.SphereGeometry(2.35, 18, 14), airMat); nose.scale.set(1, 0.9, 1.7); nose.position.z = 11.2;
+            const radome = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 12), darkMat); radome.scale.set(1, 0.85, 1.4); radome.position.set(0, -0.35, 14.5);
+            const tailCone = new THREE.Mesh(new THREE.ConeGeometry(2.35, 8.5, 16), airMat); tailCone.rotation.x = -Math.PI / 2; tailCone.position.set(0, 0.4, -15.2);
+            const cockpitWin = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.75, 1.3), glassMat); cockpitWin.position.set(0, 0.95, 12.6);
+            const wing = new THREE.Mesh(new THREE.BoxGeometry(38, 0.62, 4.4), airMat); wing.position.set(0, 2.15, 1.0);
+            // Carene carrello laterali
+            [-2.2, 2.2].forEach(sx => {
+                const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 8.5, 10), airMat);
+                pod.rotation.x = Math.PI / 2; pod.position.set(sx, -1.25, -0.5);
+                g.add(pod);
+            });
+            g.add(body, nose, radome, tailCone, cockpitWin, wing);
+
+            // Serbatoi esterni subalari
+            [-9.0, 9.0].forEach(tx => {
+                const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 5.2, 10), airMat);
+                tank.rotation.x = Math.PI / 2; tank.position.set(tx, 1.25, 0.6);
+                g.add(tank);
+            });
+
+            propsMeshes = [];
+            [-12.4, -6.2, 6.2, 12.4].forEach(ex => {
+                const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.54, 4.0, 12), airMat);
+                eng.rotation.x = Math.PI / 2; eng.position.set(ex, 1.62, 2.7);
+                const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.8, 10), darkMat);
+                spinner.rotation.x = Math.PI / 2; spinner.position.set(ex, 1.62, 5.0);
+                const propHub = new THREE.Group(); propHub.position.set(ex, 1.62, 4.75);
+                for (let b = 0; b < 6; b++) { // 6 pale tipiche del C-130J!
+                    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.6, 0.04), darkMat);
+                    blade.rotation.z = (b / 6) * Math.PI * 2;
+                    propHub.add(blade);
+                }
+                g.add(eng, spinner, propHub);
+                propsMeshes.push(propHub);
+            });
+
+            const vTail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 8.0, 5.0), airMat); vTail.position.set(0, 5.4, -12.5);
+            const hTail = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.38, 2.8), airMat); hTail.position.set(0, 2.1, -13.2);
+            const flagG = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, 0.95), new THREE.MeshBasicMaterial({ color: 0x009246 })); flagG.position.set(0, 6.4, -13.5);
+            const flagW = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, 0.95), new THREE.MeshBasicMaterial({ color: 0xffffff })); flagW.position.set(0, 6.4, -12.55);
+            const flagR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, 0.95), new THREE.MeshBasicMaterial({ color: 0xce2b37 })); flagR.position.set(0, 6.4, -11.6);
+            g.add(vTail, hTail, flagG, flagW, flagR);
+            return g;
+        }
+
+        function createParachuteCanopy(isNight, isReserve = false, isMalfunction = false) {
+            const g = new THREE.Group();
+            const radius = isReserve ? 4.4 : 5.8;
+            const color = isReserve ? (isNight ? 0x9ca3af : 0xf4f0e6) : (isNight ? 0x223320 : 0x4b5e3b);
+
+            if (isMalfunction) {
+                const cigar = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.75, 1.45, 7.8, 12, 4, true),
+                    new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.9 })
+                );
+                cigar.position.y = 11.5;
+                g.add(cigar);
+                const lineMat = new THREE.LineBasicMaterial({ color: 0xdddddd });
+                for (let i = 0; i < 6; i++) {
+                    const a = (i / 6) * Math.PI * 2;
+                    const pts = [new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(Math.cos(a)*0.4, 6.2, Math.sin(a)*0.4), new THREE.Vector3(Math.cos(a+1.8)*1.2, 8.2, Math.sin(a+1.8)*1.2)];
+                    g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+                }
+                return g;
+            }
+
+            const cap = new THREE.Mesh(
+                new THREE.SphereGeometry(radius, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.48),
+                new THREE.MeshStandardMaterial({ color, bumpMap: bumpFabric, bumpScale: 0.02, side: THREE.DoubleSide, roughness: 0.85 })
+            );
+            cap.position.y = isReserve ? 9.8 : 11.2;
+            g.add(cap);
+
+            if (isReserve) {
+                const band = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.92, 0.14, 8, 24), new THREE.MeshBasicMaterial({ color: 0xea580c }));
+                band.rotation.x = Math.PI / 2; band.position.y = 10.6;
+                g.add(band);
+            }
+            const lineMat = new THREE.LineBasicMaterial({ color: 0xc2c2c2, transparent: true, opacity: 0.72 });
+            for (let i = 0; i < 16; i++) {
+                const a = (i / 16) * Math.PI * 2;
+                g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(0, 1.7, 0),
+                    new THREE.Vector3(Math.cos(a) * (radius - 0.1), isReserve ? 10.0 : 11.4, Math.sin(a) * (radius - 0.1))
+                ]), lineMat));
+            }
+            return g;
+        }
+
+        function buildFirstPersonGear(armed) {
+            if (fpGearRig) worldGroup.remove(fpGearRig);
+            fpGearRig = new THREE.Group();
+            const reserve = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.2), new THREE.MeshStandardMaterial({ map: texMolle, roughness: 0.85 }));
+            reserve.position.set(0, -0.58, -0.34);
+            const ripcord = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.04), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+            ripcord.position.set(-0.14, -0.56, -0.44);
+            fpGearRig.add(reserve, ripcord);
+            if (armed) {
+                const rifle = createARX160(false);
+                rifle.scale.set(0.82, 0.82, 0.82); rifle.position.set(0.24, -0.52, -0.32); rifle.rotation.set(0.45, 0.35, -0.35);
+                fpGearRig.add(rifle);
+            }
+            worldGroup.add(fpGearRig);
+        }
+
+        // ==========================================
+        // 5. SCENARI HD (TERRENO ONDULATO, CASERMA GAMERRA, C-130J CURVO)
+        // ==========================================
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.06, 2600);
+            camera.rotation.order = 'YXZ';
+            scene.add(camera);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            container.appendChild(renderer.domElement);
+
+            const veg = createVegetatoPBR();
+            texVegetato = veg.map; bumpFabric = veg.bump;
+            texMolle = createMolleTexture();
+            texFuselage = createFuselagePBR();
+            texBarracksFacade = createBarracksTexture();
+            texGamerraSign = createGamerraSignTexture();
+            texFlagPatch = createFlagPatchTexture();
+            faceTextures.push(
+                createFaceTexture('#dba582', false, true),
+                createFaceTexture('#c9926d', false, false),
+                createFaceTexture('#d69e7a', true, true),
+                createFaceTexture('#c48c68', true, true)
+            );
+
+            hemiLight = new THREE.HemisphereLight(0xbad6f5, 0x3b4d2c, 0.85);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xfff1d6, 1.65);
+            sunLight.position.set(110, 160, 85);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            sunLight.shadow.camera.near = 10;
+            sunLight.shadow.camera.far = 420;
+            const d = 65;
+            sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0005;
+            scene.add(sunLight);
+            scene.add(sunLight.target);
+
+            worldGroup = new THREE.Group();
+            scene.add(worldGroup);
+
+            buildFirstPersonWeaponRig();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // Carica subito la scena 3D della Caserma Gamerra come sfondo LIVE del menu!
+            buildMenuPreviewScene();
+        }
+
+        function clearWorld() {
+            while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+            if (skyDome) { scene.remove(skyDome); skyDome = null; }
+            cabinTeammates = []; skyTeammates = []; groundSquad = [];
+            smokeParticles = []; propsMeshes = [];
+            aircraftGroup = null; exteriorC130 = null; towerGroup = null;
+            playerChute = null; reserveChute = null; fpGearRig = null;
+            jumpLightMesh = null; irBeaconLight = null; rallyBeaconMesh = null;
+            flagMesh = null; windsockMesh = null;
+            if (fpWeaponRig) fpWeaponRig.visible = false;
+        }
+
+        function getTerrainHeight(x, z, flatX, flatZ) {
+            const dist = Math.hypot(x - flatX, z - flatZ);
+            if (dist < 130) return 0; // Zona operativa perfettamente piana
+            const blend = Math.min(1, (dist - 130) / 140);
+            const h = (Math.sin(x * 0.006) * Math.cos(z * 0.006) * 42 + Math.sin(x * 0.014 + z * 0.01) * 14 + 18) * blend;
+            return Math.max(0, h);
+        }
+
+        function buildEnvironment(isNight, flatX = 0, flatZ = 0) {
+            skyDome = createSkyDome(isNight);
+            scene.add(skyDome);
+            scene.fog = new THREE.FogExp2(isNight ? 0x050b10 : 0x9ec1de, isNight ? 0.0014 : 0.00055);
+            hemiLight.intensity = isNight ? 0.28 : 0.88;
+            sunLight.intensity = isNight ? 0.32 : 1.7;
+            sunLight.color.setHex(isNight ? 0x93b8e8 : 0xfff0d4);
+
+            // Terreno 3D con colline toscane reali
+            const geo = new THREE.PlaneGeometry(3400, 3400, 84, 84);
+            geo.rotateX(-Math.PI / 2);
+            const pos = geo.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                const vx = pos.getX(i), vz = pos.getZ(i);
+                pos.setY(i, getTerrainHeight(vx, vz, flatX, flatZ));
+            }
+            geo.computeVertexNormals();
+            const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: createGroundPBR(isNight), roughness: 0.96 }));
+            ground.receiveShadow = true;
+            worldGroup.add(ground);
+
+            if (!isNight) {
+                const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.78 });
+                for (let i = 0; i < 34; i++) {
+                    const c = new THREE.Group();
+                    for (let p = 0; p < 4; p++) {
+                        const puff = new THREE.Mesh(new THREE.SphereGeometry(16 + Math.random()*18, 10, 8), cloudMat);
+                        puff.scale.set(1.6, 0.45, 1.1);
+                        puff.position.set(p * 16 - 20, Math.random()*5, (Math.random()-0.5)*16);
+                        c.add(puff);
+                    }
+                    c.position.set(Math.random()*1900 - 950, 270 + Math.random()*300, Math.random()*1900 - 950);
+                    worldGroup.add(c);
+                }
+            }
+
+            // Alberi e cipressi toscani a chioma multipla
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x452d1a, roughness: 0.95 });
+            const leaf1 = new THREE.MeshStandardMaterial({ color: isNight ? 0x0c1e10 : 0x26481f, roughness: 0.9 });
+            const leaf2 = new THREE.MeshStandardMaterial({ color: isNight ? 0x102614 : 0x335927, roughness: 0.9 });
+            for (let i = 0; i < 110; i++) {
+                const tx = flatX + (Math.random() - 0.5) * 950;
+                const tz = flatZ + (Math.random() - 0.5) * 950;
+                if (Math.hypot(tx - flatX, tz - flatZ) < 62) continue;
+                const ty = getTerrainHeight(tx, tz, flatX, flatZ);
+                const t = new THREE.Group();
+                const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.85, 6, 7), trunkMat); tr.position.y = 3;
+                const c1 = new THREE.Mesh(new THREE.ConeGeometry(3.8, 7.5, 8), leaf1); c1.position.y = 7.2;
+                const c2 = new THREE.Mesh(new THREE.ConeGeometry(2.7, 6.2, 8), leaf2); c2.position.y = 10.6;
+                t.add(tr, c1, c2);
+                t.position.set(tx, ty, tz);
+                worldGroup.add(t);
+            }
+        }
+
+        function buildMenuPreviewScene() {
+            clearWorld();
+            Game.target = { x: 0, y: 0, z: 33 };
+            buildEnvironment(false, 0, 20);
+            buildTowerScene();
+            sunLight.target.position.set(0, 6, 20);
+            sunLight.position.set(65, 95, 75);
+        }
+
+        // SCENA 1: TORRE DI ARDIMENTO + CASERMA GAMERRA REALISTICA (PISA)
+        function buildTowerScene() {
+            towerGroup = new THREE.Group();
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0x3c473d, roughness: 0.45, metalness: 0.58 });
+            const redWhiteMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.65 });
+            const concreteMat = new THREE.MeshStandardMaterial({ color: 0x8d8a80, roughness: 0.92 });
+            const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x383a39, roughness: 0.95 });
+
+            // Piazzale d'armi asfaltato
+            const plaza = new THREE.Mesh(new THREE.PlaneGeometry(76, 68), asphaltMat);
+            plaza.rotation.x = -Math.PI / 2; plaza.position.set(-4, 0.04, 22); plaza.receiveShadow = true;
+            towerGroup.add(plaza);
+
+            // 4 Piloni reticolari + controventi diagonali
+            [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]].forEach(([px, pz]) => {
+                const p = new THREE.Mesh(new THREE.BoxGeometry(0.4, 13, 0.4), steelMat);
+                p.position.set(px, 6.5, pz); towerGroup.add(p);
+            });
+            for (let y = 3; y <= 10; y += 3.5) {
+                const bF = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.22, 0.22), steelMat); bF.position.set(0, y, 2.6);
+                const bB = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.22, 0.22), steelMat); bB.position.set(0, y, -2.6);
+                const bL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 5.2), steelMat); bL.position.set(-2.6, y, 0);
+                const bR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 5.2), steelMat); bR.position.set(2.6, y, 0);
+                towerGroup.add(bF, bB, bL, bR);
+            }
+
+            const plat = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.5, 6.2), concreteMat); plat.position.set(0, 13, 0);
+            const edgeMark = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.52, 0.42), redWhiteMat); edgeMark.position.set(0, 13.02, 2.95);
+            const railL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 6), steelMat); railL.position.set(-3, 13.8, 0);
+            const railR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 6), steelMat); railR.position.set(3, 13.8, 0);
+            towerGroup.add(plat, edgeMark, railL, railR);
+
+            // Cavo teleferica + palo + buca di sabbia con cordolo
+            towerGroup.add(new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 15.8, 2.5), new THREE.Vector3(0, 2.4, 37)]),
+                new THREE.LineBasicMaterial({ color: 0x1a1a1a })
+            ));
+            const endPost = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 4.4, 10), steelMat); endPost.position.set(0, 2.2, 38);
+            const sandCurb = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.38, 15.8), concreteMat); sandCurb.position.set(0, 0.19, 33);
+            const sand = new THREE.Mesh(new THREE.BoxGeometry(11, 0.42, 15), new THREE.MeshStandardMaterial({ color: 0xdcc592, roughness: 1 })); sand.position.set(0, 0.21, 33);
+            towerGroup.add(endPost, sandCurb, sand);
+
+            // CASERMA GAMERRA DETTAGLIATA (facciata con finestre/persiane + tetto a falde in tegole + insegna)
+            const caserma = new THREE.Group();
+            const mainBuilding = new THREE.Mesh(new THREE.BoxGeometry(16, 11.5, 48), new THREE.MeshStandardMaterial({ map: texBarracksFacade, roughness: 0.9 }));
+            mainBuilding.position.y = 5.75;
+            const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 12.2, 3.8, 4), new THREE.MeshStandardMaterial({ color: 0x8a422b, roughness: 0.88 }));
+            roof.scale.set(1.0, 1, 2.9); roof.rotation.y = Math.PI / 4; roof.position.y = 13.4;
+            const sign = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.1, 12.5), new THREE.MeshBasicMaterial({ map: texGamerraSign }));
+            sign.position.set(8.15, 10.2, 0);
+            caserma.add(mainBuilding, roof, sign);
+            caserma.position.set(-34, 0, 24);
+            towerGroup.add(caserma);
+
+            // Pennone con Bandiera Italiana animata
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 14, 10), new THREE.MeshStandardMaterial({ color: 0xd4d4d4, metalness: 0.75, roughness: 0.25 }));
+            pole.position.set(-14, 7, 25);
+            flagMesh = new THREE.Group(); flagMesh.position.set(-14, 13.2, 25);
+            const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.5, 0.04), new THREE.MeshStandardMaterial({ color: 0x009246, roughness: 0.8 })); f1.position.x = 0.45;
+            const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.5, 0.04), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 })); f2.position.x = 1.30;
+            const f3 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.5, 0.04), new THREE.MeshStandardMaterial({ color: 0xce2b37, roughness: 0.8 })); f3.position.x = 2.15;
+            flagMesh.add(f1, f2, f3);
+            towerGroup.add(pole, flagMesh);
+
+            setCastShadow(towerGroup);
+
+            // Blindato VTLM Lince + Istruttore con Basco Amaranto + Squadra Allievi
+            const lince = createVTLMLince(); lince.position.set(16, 0, 24); lince.rotation.y = -0.65;
+            towerGroup.add(lince);
+
+            const instructor = createDetailedSoldier({ hasBeret: true, isDL: true, armed: false, faceIdx: 0 });
+            instructor.position.set(1.5, 13.25, 1.4); instructor.rotation.y = -Math.PI / 2.2;
+            const mateBehind = createDetailedSoldier({ hasBeret: false, armed: false, faceIdx: 1 });
+            mateBehind.position.set(-1.3, 13.25, -1.2); mateBehind.rotation.y = 0.2;
+            towerGroup.add(instructor, mateBehind);
+
+            for (let i = 0; i < 6; i++) {
+                const mate = createDetailedSoldier({ hasBeret: false, armed: false, hasChutePack: false, faceIdx: i });
+                mate.position.set(-10 + i * 2.1, 0, 23); mate.rotation.y = Math.PI;
+                towerGroup.add(mate);
+            }
+            worldGroup.add(towerGroup);
+        }
+
+        // SCENA 2-4: INTERNO CURVO C-130J + DROP ZONE CON LINCE & SQUADRA
+        function buildAircraftAndDZ(m) {
+            aircraftGroup = new THREE.Group();
+            const wallMat = new THREE.MeshStandardMaterial({ map: texFuselage, roughness: 0.72, metalness: 0.28, side: THREE.DoubleSide });
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x262a27, roughness: 0.88, metalness: 0.2 });
+            const ribMat = new THREE.MeshStandardMaterial({ color: 0x525c54, roughness: 0.52, metalness: 0.45 });
+            const seatRedMat = new THREE.MeshStandardMaterial({ color: 0x8f1a1a, bumpMap: bumpFabric, bumpScale: 0.01, roughness: 0.85 });
+
+            // Pavimento metallico + volta superiore curva della fusoliera (non piatta!)
+            const floor = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.2, 18), floorMat); floor.position.set(0, -1.65, 0);
+            const roofVault = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, 18, 16, 1, true, 0, Math.PI), wallMat);
+            roofVault.rotation.x = Math.PI / 2; roofVault.rotation.z = Math.PI / 2; roofVault.position.set(0, 0.2, 0);
+            const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(4.6, 4.0, 0.25), wallMat); bulkhead.position.set(0, 0.3, -8.8);
+            const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.1, 18), wallMat); wallR.position.set(2.28, -0.6, 0);
+            const wallL1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.1, 11.2), wallMat); wallL1.position.set(-2.28, -0.6, -3.4);
+            const wallL2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.1, 4.0), wallMat); wallL2.position.set(-2.28, -0.6, 7.0);
+            aircraftGroup.add(floor, roofVault, bulkhead, wallR, wallL1, wallL2);
+
+            // Costolature ad arco realistiche del C-130J
+            for (let z = -7.5; z <= 7.5; z += 1.65) {
+                const arch = new THREE.Mesh(new THREE.TorusGeometry(2.22, 0.08, 6, 18, Math.PI), ribMat);
+                arch.position.set(0, 0.2, z);
+                aircraftGroup.add(arch);
+            }
+
+            // Panchine rosse paracadutisti con telaio tubolare
+            const benchL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 10.2), seatRedMat); benchL.position.set(-1.74, -1.08, -3.2);
+            const benchR = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 12.0), seatRedMat); benchR.position.set(1.74, -1.08, -2.2);
+            const backL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.75, 10.2), seatRedMat); backL.position.set(-2.05, -0.58, -3.2);
+            const backR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.75, 12.0), seatRedMat); backR.position.set(2.05, -0.58, -2.2);
+            aircraftGroup.add(benchL, benchR, backL, backR);
+
+            // Cavi di vincolo metallici sul soffitto
+            [-0.95, 0.95].forEach(cx => {
+                const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 16, 8), new THREE.MeshStandardMaterial({ color: 0xd4d8d4, metalness: 0.9, roughness: 0.2 }));
+                cable.rotation.x = Math.PI / 2; cable.position.set(cx, 1.55, -0.4);
+                aircraftGroup.add(cable);
+            });
+
+            // Semaforo lancio (Rossa -> Verde) sopra la porta
+            const lightHousing = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.65, 0.28), new THREE.MeshStandardMaterial({ color: 0x181a18 }));
+            lightHousing.position.set(-2.05, 1.15, 3.6);
+            jumpLightMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), new THREE.MeshBasicMaterial({ color: 0xff1e1e }));
+            jumpLightMesh.position.set(-1.92, 1.15, 3.6);
+            aircraftGroup.add(lightHousing, jumpLightMesh);
+
+            const redLight1 = new THREE.PointLight(0xff3824, 2.0, 15); redLight1.position.set(0, 1.6, -2);
+            const redLight2 = new THREE.PointLight(0xff3824, 1.8, 15); redLight2.position.set(0, 1.6, 3.5);
+            aircraftGroup.add(redLight1, redLight2);
+
+            const dl = createDetailedSoldier({ hasBeret: true, isDL: true, armed: false, seated: false, faceIdx: 0 });
+            dl.position.set(-1.15, -1.55, 5.5); dl.rotation.y = Math.PI;
+            aircraftGroup.add(dl);
+
+            cabinTeammates = [];
+            for (let i = 0; i < 3; i++) {
+                const mate = createDetailedSoldier({ armed: m.armed, seated: true, camoFace: m.camoFace, faceIdx: i });
+                mate.position.set(-1.45, -1.55, 1.2 - i * 1.35); mate.rotation.y = Math.PI / 2;
+                mate.userData = { side: 'L', standX: -0.95, standZ: 1.5 - i * 1.2, jumped: false, jumping: false };
+                aircraftGroup.add(mate); cabinTeammates.push(mate);
+            }
+            for (let i = 0; i < 3; i++) {
+                const mate = createDetailedSoldier({ armed: m.armed, seated: true, camoFace: m.camoFace, faceIdx: i + 1 });
+                mate.position.set(1.45, -1.55, 1.0 - i * 1.6); mate.rotation.y = -Math.PI / 2;
+                mate.userData = { side: 'R', standX: 0.9, standZ: 1.0 - i * 1.4, jumped: false, jumping: false };
+                aircraftGroup.add(mate); cabinTeammates.push(mate);
+            }
+            worldGroup.add(aircraftGroup);
+
+            // DROP ZONE + RADUNO AI LINCE
+            const dzGroup = new THREE.Group();
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(20, 25, 40),
+                new THREE.MeshBasicMaterial({ color: m.night ? 0x22c55e : 0xe0c068, side: THREE.DoubleSide })
+            );
+            ring.rotation.x = -Math.PI / 2; ring.position.y = 0.25;
+            const center = new THREE.Mesh(
+                new THREE.CircleGeometry(6, 24),
+                new THREE.MeshBasicMaterial({ color: m.night ? 0xef4444 : 0xa32626, side: THREE.DoubleSide })
+            );
+            center.rotation.x = -Math.PI / 2; center.position.y = 0.30;
+            dzGroup.add(ring, center);
+
+            const rallyOffset = { x: 32, z: 18 };
+            Game.rallyPos = { x: Game.target.x + rallyOffset.x, y: 0, z: Game.target.z + rallyOffset.z };
+
+            const lince1 = createVTLMLince(); lince1.position.set(rallyOffset.x, 0, rallyOffset.z); lince1.rotation.y = -1.1;
+            const lince2 = createVTLMLince(); lince2.position.set(rallyOffset.x + 5.8, 0, rallyOffset.z - 6.8); lince2.rotation.y = -1.6;
+            dzGroup.add(lince1, lince2);
+
+            const squadSpots = [
+                { dx: -4.2, dz: 1.5, rot: -1.4, kneel: true, beret: false },
+                { dx: -2.2, dz: -4.0, rot: -2.2, kneel: false, beret: true },
+                { dx: 3.5, dz: 4.5, rot: 0.6, kneel: true, beret: false },
+                { dx: 8.2, dz: -2.0, rot: 1.3, kneel: true, beret: false }
+            ];
+            squadSpots.forEach((sp, idx) => {
+                const s = createDetailedSoldier({
+                    hasBeret: sp.beret, armed: true, kneeling: sp.kneel,
+                    hasChutePack: false, camoFace: m.camoFace, faceIdx: idx
+                });
+                s.position.set(rallyOffset.x + sp.dx, 0, rallyOffset.z + sp.dz); s.rotation.y = sp.rot;
+                dzGroup.add(s); groundSquad.push(s);
+            });
+
+            rallyBeaconMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.1, 2.4, 22, 14, 1, true),
+                new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.24, side: THREE.DoubleSide })
+            );
+            rallyBeaconMesh.position.set(rallyOffset.x - 1.5, 11, rallyOffset.z - 1.5);
+            rallyBeaconMesh.visible = false;
+            dzGroup.add(rallyBeaconMesh);
+
+            const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 7, 8), new THREE.MeshStandardMaterial({ color: 0xdddddd }));
+            sockPole.position.set(-22, 3.5, -14);
+            windsockMesh = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.8, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide }));
+            windsockMesh.position.set(-22, 6.7, -14); windsockMesh.rotation.z = Math.PI / 2; windsockMesh.rotation.y = Math.atan2(m.windZ, m.windX);
+            dzGroup.add(sockPole, windsockMesh);
+
+            if (!m.night) {
+                const smokeMat = new THREE.MeshBasicMaterial({ color: 0xff7b00, transparent: true, opacity: 0.45 });
+                for (let i = 0; i < 16; i++) {
+                    const p = new THREE.Mesh(new THREE.SphereGeometry(1.8 + i * 0.25, 10, 8), smokeMat);
+                    p.userData = { h: i * 3.2, seed: Math.random() * 6 };
+                    dzGroup.add(p); smokeParticles.push(p);
+                }
+            } else {
+                const beacon = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 12), new THREE.MeshBasicMaterial({ color: 0x22ff55 }));
+                beacon.position.y = 2.5; dzGroup.add(beacon); irBeaconLight = beacon;
+                [[22, 0], [-22, 0], [0, 22], [0, -22]].forEach(([px, pz]) => {
+                    const dot = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 8), new THREE.MeshBasicMaterial({ color: 0x4ade80 }));
+                    dot.position.set(px, 1.2, pz); dzGroup.add(dot);
+                });
+            }
+
+            dzGroup.position.set(Game.target.x, 0, Game.target.z);
+            worldGroup.add(dzGroup);
+        }
+
+        function spawnSkyTeammates(m) {
+            [{ x: -28, y: -26, z: 34 }, { x: 30, y: -42, z: 44 }, { x: -20, y: -60, z: 68 }, { x: 22, y: 18, z: -26 }].forEach((off, idx) => {
+                const group = new THREE.Group();
+                const soldier = createDetailedSoldier({ armed: m.armed, seated: false, camoFace: m.camoFace, faceIdx: idx });
+                const canopy = createParachuteCanopy(m.night, false, false);
+                group.add(soldier, canopy);
+                if (m.night) {
+                    const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 6), new THREE.MeshBasicMaterial({ color: 0x4ade80 }));
+                    strobe.position.y = 2.0; group.add(strobe);
+                }
+                group.position.set(Game.pos.x + off.x, Math.max(25, Game.pos.y + off.y), Game.pos.z + off.z);
+                group.userData = { speedY: -4.1 - Math.random() * 0.7 };
+                worldGroup.add(group); skyTeammates.push(group);
+            });
+        }
+
+        // ==========================================
+        // 6. SEQUENZA DI GIOCO
+        // ==========================================
+        const actionBtn = document.getElementById('action-btn');
+        const reserveBtn = document.getElementById('reserve-btn');
+        const nvgBtn = document.getElementById('nvg-toggle');
+        const nvgOverlay = document.getElementById('nvg-overlay');
+        const vignette = document.getElementById('visor-vignette');
+        const crosshair = document.getElementById('crosshair');
+
+        nvgBtn.addEventListener('click', () => {
+            Game.nvgOn = !Game.nvgOn;
+            nvgOverlay.classList.toggle('hidden', !Game.nvgOn);
+            nvgBtn.classList.toggle('active', Game.nvgOn);
+            nvgBtn.innerText = Game.nvgOn ? '👁️ NVG ON' : '👁️ NVG OFF';
+            hemiLight.intensity = Game.nvgOn ? 1.25 : 0.28;
+            audio.playTone(Game.nvgOn ? 1200 : 600, 0.12, 'sine', 0.12);
+        });
+
+        function setAlert(main, sub = "") {
+            document.getElementById('alert-text').innerText = main;
+            const subEl = document.getElementById('sub-text');
+            if (sub) { subEl.innerText = sub; subEl.classList.remove('hidden'); }
+            else { subEl.classList.add('hidden'); }
+        }
+
+        function startMission() {
+            clearTimers(); clearWorld();
+            const m = MISSIONS[Game.level];
+
+            Game.flared = false; Game.usedReserve = false; Game.lowAltWarned = false;
+            Game.hasMalfunction = Math.random() < m.malfunctionChance;
+            Game.lastCountStep = 0; Game.joyX = 0; Game.joyY = 0; Game.alarmTick = 0;
+            Game.cabinState = 'SEATED'; Game.nvgOn = false; Game.isADS = false; Game.walkPhase = 0;
+
+            camera.fov = 66; camera.updateProjectionMatrix();
+            nvgOverlay.classList.add('hidden');
+            nvgBtn.classList.toggle('hidden', !m.night); nvgBtn.classList.remove('active'); nvgBtn.innerText = '👁️ NVG OFF';
+            reserveBtn.classList.add('hidden'); crosshair.classList.add('hidden');
+            vignette.classList.remove('danger'); actionBtn.classList.remove('tactical');
+            document.getElementById('radio-box').classList.remove('alert');
+            document.getElementById('hud-wind').innerText = m.windLabel;
+            document.getElementById('hud-dist-label').innerText = 'DIST. DZ';
+
+            if (m.type === 'TOWER') {
+                Game.target = { x: 0, y: 0, z: 33 };
+                Game.pos = { x: 0, y: 14.7, z: 2.0 }; Game.vel = { x: 0, y: 0, z: 0 };
+                Game.yaw = Math.PI; Game.pitch = -0.22; Game.phase = 'BRIEF_WAIT';
+
+                buildEnvironment(false, 0, 20);
+                buildTowerScene();
+                buildFirstPersonGear(false);
+
+                actionBtn.disabled = true; actionBtn.classList.remove('pulse'); actionBtn.innerText = "ASCOLTA";
+                setAlert("", "Guarda i compagni e la buca di sabbia sotto di te");
+
+                audio.speak("ISTRUTTORE CAPAR", "SVEGLIA ALLIEVO! Qui sei sulla Torre di Ardimento della Gamerra, non a fare una passeggiata! Oggi dimostri se hai la stoffa della Folgore!", 1.08, 0.72);
+                addTimer(() => audio.speak("ISTRUTTORE CAPAR", "Punta dei piedi sulla riga rossa! Ginocchia chiuse, mani inchiodate sulla riserva, non guardare giù! Testa alta all'orizzonte!", 1.1, 0.72), 5200);
+                addTimer(() => audio.speak("COMPAGNI A TERRA", "DAI FRATELLO! BUTTATI SENZA PENSARCI! FOLGORE!", 1.14, 0.84), 9800);
+                addTimer(() => {
+                    Game.phase = 'READY_JUMP';
+                    audio.playTone(880, 0.3, 'square');
+                    audio.speak("ISTRUTTORE CAPAR", "BASTA ESITARE! ALLIEVO... FUORI! SALTA!", 1.15, 0.70);
+                    setAlert("FUORI! SALTA!", "Premi il tasto rosso SALTA!");
+                    actionBtn.disabled = false; actionBtn.classList.add('pulse'); actionBtn.innerText = "SALTA!\nFOLGORE";
+                }, 12200);
+            } else {
+                Game.target = { x: (Math.random() - 0.5) * 40, y: 0, z: 185 };
+                Game.pos = { x: -1.4, y: m.alt, z: -135 }; Game.vel = { x: 0, y: 0, z: 22 };
+                Game.yaw = -Math.PI / 2.2; Game.pitch = -0.04; Game.phase = 'BRIEF_WAIT';
+
+                buildEnvironment(m.night, Game.target.x, Game.target.z);
+                buildAircraftAndDZ(m);
+                buildFirstPersonGear(m.armed);
+
+                actionBtn.disabled = true; actionBtn.classList.remove('pulse'); actionBtn.innerText = "SEDUTO";
+                setAlert("IN VOLO • C-130J", m.night ? "Attiva il Visore NVG se vuoi • Attendi gli ordini" : "Guarda i tuoi compagni in cabina e attendi il DL");
+
+                audio.playNoise(4.0, 105, 0.28);
+                audio.speak("DIRETTORE DI LANCIO", "SVEGLIA SQUADRA! DUE MINUTI ALLA DROP ZONE! NESSUNO SI TIRA INDIETRO OGGI!", 1.1, 0.72);
+
+                addTimer(() => {
+                    Game.phase = 'CABIN_STAND';
+                    audio.playTone(720, 0.25, 'sine', 0.16);
+                    audio.speak("DIRETTORE DI LANCIO", "IN PIEDI! MUOVERSI! TUTTI IN PIEDI!", 1.14, 0.70);
+                    setAlert("IN PIEDI!", "Premi ALZATI per metterti in fila con la squadra");
+                    actionBtn.disabled = false; actionBtn.classList.add('pulse'); actionBtn.innerText = "ALZATI";
+                }, 4600);
+            }
+        }
+
+        function enterGroundCutaway() {
+            Game.phase = 'GROUND_CUTAWAY';
+            Game.pos.y = 0; Game.vel = { x: 0, y: 0, z: 0 };
+            const activeChute = reserveChute || playerChute;
+            if (activeChute) {
+                activeChute.position.set(Game.pos.x - 3.2, 0.2, Game.pos.z - 3.2);
+                activeChute.rotation.set(Math.PI / 2.2, 0.5, 0);
+                activeChute.scale.set(0.8, 0.3, 0.8);
+            }
+            audio.playNoise(0.5, 160, 0.25);
+            audio.speak("CAPOSQUADRA RADIO", "BENE! SEI A TERRA! Sgancia subito quella calotta, arma in pugno e corri ai VTLM Lince! MUOVERSI!", 1.12, 0.74);
+            setAlert("ATTERRATO!", "Premi SGANCIA CALOTTA per liberarti e imbracciare l'ARX-160");
+            actionBtn.disabled = false; actionBtn.classList.add('pulse'); actionBtn.innerText = "SGANCIA\nCALOTTA";
+        }
+
+        function handleActionPress() {
+            audio.init();
+            const m = MISSIONS[Game.level];
+
+            if (Game.phase === 'CABIN_STAND') {
+                Game.cabinState = 'STANDING'; Game.yaw = Math.PI + 0.18;
+                cabinTeammates.forEach(mt => { mt.userData.setPose('STANDING'); mt.position.x = mt.userData.standX; mt.position.z = mt.userData.standZ; mt.rotation.y = 0; });
+                audio.playNoise(0.6, 180, 0.18);
+                Game.phase = 'CABIN_HOOK';
+                audio.speak("DIRETTORE DI LANCIO", "AGGANCIARE LA FUNE DI VINCOLO! FORZA, SVELTI!", 1.14, 0.70);
+                setAlert("AGGANCIA LA FUNE", "Premi AGGANCIA per fissare il moschettone");
+                actionBtn.innerText = "AGGANCIA\nFUNE";
+            }
+            else if (Game.phase === 'CABIN_HOOK') {
+                Game.cabinState = 'HOOKED'; audio.playClink();
+                cabinTeammates.forEach(mt => mt.userData.setPose('HOOKED'));
+                Game.phase = 'CABIN_CHECK';
+                audio.speak("DIRETTORE DI LANCIO", "CONTROLLO EQUIPAGGIAMENTO! CONTROLLA IL COMPAGNO DAVANTI A TE E URLA PRONTO!", 1.12, 0.72);
+                setAlert("CONTROLLO EQUIP.", "Premi CONTROLLA per dare l'OK alla squadra");
+                actionBtn.innerText = "CONTROLLA\nOK";
+            }
+            else if (Game.phase === 'CABIN_CHECK') {
+                Game.phase = 'CABIN_WAIT_GREEN';
+                actionBtn.disabled = true; actionBtn.classList.remove('pulse'); actionBtn.innerText = "PRONTO";
+                setAlert("SQUADRA PRONTA", "Attendi la LUCE VERDE alla porta...");
+                audio.speak("SQUADRA FOLGORE", "PRIMO PRONTO! SECONDO PRONTO! TERZO PRONTO! ARX-160 FISSATO! TUTTI PRONTI!", 1.16, 0.84);
+
+                addTimer(() => {
+                    if (jumpLightMesh) jumpLightMesh.material.color.setHex(0x22ff44);
+                    audio.playTone(980, 0.45, 'sine', 0.22);
+                    audio.speak("DIRETTORE DI LANCIO", "LUCE VERDE! ALLA PORTA! VIA! VIA! VIA!", 1.18, 0.70);
+                    setAlert("LUCE VERDE!", "I tuoi compagni si stanno lanciando!");
+                    cabinTeammates.filter(mt => mt.userData.side === 'L').forEach((mate, idx) => {
+                        addTimer(() => { mate.userData.jumping = true; audio.speak(`COMPAGNO #${idx + 1}`, "FOLGORE!", 1.22, 0.78 + idx * 0.05); }, idx * 1250);
+                    });
+                }, 3600);
+
+                addTimer(() => {
+                    Game.cabinState = 'AT_DOOR'; Game.phase = 'READY_JUMP'; Game.yaw = Math.PI + 0.55; Game.pitch = -0.18;
+                    audio.playTone(1080, 0.35, 'square', 0.2);
+                    audio.speak("DIRETTORE DI LANCIO", "TOCCA A TE! NON PENSARE, ALLA PORTA! VIA!", 1.18, 0.68);
+                    setAlert("SALTA ORA!", "Premi SALTA per lanciarti nel vuoto!");
+                    actionBtn.disabled = false; actionBtn.classList.add('pulse'); actionBtn.innerText = "SALTA!\nFOLGORE";
+                }, 7900);
+            }
+            else if (Game.phase === 'READY_JUMP') {
+                actionBtn.classList.remove('pulse'); Game.jumpStartTime = performance.now();
+                if (m.type === 'TOWER') {
+                    Game.phase = 'TOWER_GLIDE';
+                    audio.speak("TU (ALLIEVO)", "FOLGORE! MILLEUNO... MILLEDUE... MILLETRE!", 1.18, 0.84);
+                    audio.playNoise(2.8, 350, 0.25);
+                    setAlert("1001... 1002...", "Preparati alla capovolta nella sabbia!");
+                    actionBtn.innerText = "CAPOVOLTA"; actionBtn.disabled = false;
+                } else {
+                    Game.phase = 'FREEFALL';
+                    if (aircraftGroup) aircraftGroup.visible = false;
+                    exteriorC130 = createExteriorC130(); exteriorC130.position.set(0, Game.pos.y + 1.5, Game.pos.z + 4);
+                    worldGroup.add(exteriorC130);
+                    Game.pos.x -= 3.2; Game.vel = { x: -4.2, y: -2.2, z: 15 }; Game.yaw = Math.PI; Game.pitch = -0.32;
+                    audio.speak("TU", "FOLGORE!", 1.22, 0.82); audio.playNoise(3.6, 420, 0.32);
+                    actionBtn.disabled = true; actionBtn.innerText = "FUNE...";
+                    setAlert("1001...", "Fune di vincolo in tensione!");
+                    spawnSkyTeammates(m);
+                }
+            }
+            else if (Game.phase === 'TOWER_GLIDE') {
+                if (Game.pos.y < 6.0 && !Game.flared) {
+                    Game.flared = true; audio.playTone(520, 0.2, 'triangle');
+                    setAlert("CAPOVOLTA PERFETTA!", "Impatto assorbito nella sabbia");
+                }
+            }
+            else if (Game.phase === 'PARACHUTE') {
+                if (Game.pos.y < 24 && !Game.flared) {
+                    Game.flared = true; Game.vel.y = -1.9; audio.playTone(500, 0.25, 'triangle');
+                    audio.speak("ISTRUTTORE RADIO", "COSÌ TI VOGLIO! Piedi uniti, ginocchia strette e capovolta!", 1.14, 0.72);
+                    setAlert("FLARE ESEGUITO!", "Atterraggio morbido...");
+                }
+            }
+            else if (Game.phase === 'GROUND_CUTAWAY') {
+                Game.phase = 'GROUND_RALLY'; audio.playClink();
+                if (fpGearRig) fpGearRig.visible = false;
+                if (fpWeaponRig) fpWeaponRig.visible = true;
+                if (rallyBeaconMesh) rallyBeaconMesh.visible = true;
+                crosshair.classList.remove('hidden');
+                document.getElementById('hud-dist-label').innerText = 'RADUNO';
+                actionBtn.classList.remove('pulse'); actionBtn.classList.add('tactical'); actionBtn.innerText = "MIRA\nARX-160";
+                audio.speak("TU", "Calotta sganciata! ARX-160 pronto, mi muovo verso i Lince!", 1.1, 0.84);
+                setAlert("RAGGIUNGI LA SQUADRA", "Segui il rombo giallo ◆ in bussola fino ai Lince!");
+                addTimer(() => { if (Game.phase === 'GROUND_RALLY') setAlert("", ""); }, 3600);
+            }
+            else if (Game.phase === 'GROUND_RALLY') {
+                Game.isADS = !Game.isADS;
+                actionBtn.innerText = Game.isADS ? "RIPOSO\nARMA" : "MIRA\nARX-160";
+                audio.playTone(Game.isADS ? 780 : 520, 0.08, 'triangle', 0.1);
+            }
+        }
+
+        function triggerReserveDeployment() {
+            if (Game.phase !== 'MALFUNCTION') return;
+            audio.init();
+            const m = MISSIONS[Game.level];
+            Game.phase = 'PARACHUTE'; Game.usedReserve = true; Game.vel.y = -5.0;
+            reserveBtn.classList.add('hidden'); vignette.classList.remove('danger');
+            document.getElementById('radio-box').classList.remove('alert');
+            audio.playTone(460, 0.28, 'triangle', 0.22); audio.playNoise(1.2, 340, 0.35);
+
+            if (playerChute) playerChute.scale.set(0.6, 0.7, 0.6);
+            reserveChute = createParachuteCanopy(m.night, true, false);
+            worldGroup.add(reserveChute);
+
+            audio.speak("TU", "RISERVA APERTA! CALOTTA BIANCA INTEGRA!", 1.18, 0.84, false);
+            addTimer(() => {
+                if (Game.phase === 'PARACHUTE') audio.speak("ISTRUTTORE RADIO", "OTTIMO SANGUE FREDDO! Non è finita: tieni la rotta sulla bussola e portati sulla Drop Zone!", 1.1, 0.72);
+            }, 2600);
+            setAlert("RISERVA APERTA!", "Velocità stabilizzata: segui la bussola verso la DZ");
+            actionBtn.disabled = false; actionBtn.innerText = "FLARE /\nCAPOVOLTA";
+            addTimer(() => { if (Game.phase === 'PARACHUTE') setAlert("", ""); }, 2600);
+        }
+
+        actionBtn.addEventListener('touchstart', (e) => { e.preventDefault(); if (!actionBtn.disabled) handleActionPress(); });
+        actionBtn.addEventListener('click', () => { if (!actionBtn.disabled) handleActionPress(); });
+        reserveBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerReserveDeployment(); });
+        reserveBtn.addEventListener('click', () => { triggerReserveDeployment(); });
+
+        // ==========================================
+        // 7. CONTROLLI TOUCH
+        // ==========================================
+        const joyPad = document.getElementById('joystick-pad');
+        const joyKnob = document.getElementById('joystick-knob');
+        let joyTouchId = null, lookTouchId = null, lastLook = { x: 0, y: 0 };
+
+        joyPad.addEventListener('touchstart', (e) => { e.preventDefault(); audio.init(); joyTouchId = e.changedTouches[0].identifier; });
+        window.addEventListener('touchstart', (e) => {
+            if (Game.phase === 'MENU' || Game.phase === 'LANDED') return;
+            for (const t of e.changedTouches) {
+                if (t.target.closest('#joystick-pad') || t.target.closest('#action-btn') || t.target.closest('#reserve-btn') || t.target.closest('.mini-btn')) continue;
+                if (lookTouchId === null) { lookTouchId = t.identifier; lastLook = { x: t.clientX, y: t.clientY }; }
+            }
+        }, { passive: true });
+        window.addEventListener('touchmove', (e) => {
+            for (const t of e.changedTouches) {
+                if (t.identifier === joyTouchId) {
+                    const rect = joyPad.getBoundingClientRect();
+                    const dx = t.clientX - (rect.left + rect.width / 2), dy = t.clientY - (rect.top + rect.height / 2);
+                    const dist = Math.min(Math.hypot(dx, dy), 38), ang = Math.atan2(dy, dx);
+                    const kx = Math.cos(ang) * dist, ky = Math.sin(ang) * dist;
+                    joyKnob.style.transform = `translate(${kx}px, ${ky}px)`;
+                    Game.joyX = kx / 38; Game.joyY = ky / 38;
+                } else if (t.identifier === lookTouchId) {
+                    const dx = t.clientX - lastLook.x, dy = t.clientY - lastLook.y;
+                    lastLook = { x: t.clientX, y: t.clientY };
+                    const sens = Game.isADS ? 0.003 : 0.0055;
+                    Game.yaw -= dx * sens;
+                    Game.pitch = Math.max(-1.3, Math.min(1.25, Game.pitch - dy * sens));
+                }
+            }
+        }, { passive: true });
+        window.addEventListener('touchend', (e) => {
+            for (const t of e.changedTouches) {
+                if (t.identifier === joyTouchId) { joyTouchId = null; Game.joyX = 0; Game.joyY = 0; joyKnob.style.transform = 'translate(0,0)'; }
+                if (t.identifier === lookTouchId) lookTouchId = null;
+            }
+        });
+
+        // ==========================================
+        // 8. LOOP FISICA, OMBRE DINAMICHE & ANIMAZIONI
+        // ==========================================
+        let lastTime = performance.now();
+
+        function updatePhysics(dt) {
+            const m = MISSIONS[Game.level];
+            const now = performance.now();
+
+            if (flagMesh) flagMesh.rotation.y = Math.sin(now * 0.004) * 0.22;
+            if (irBeaconLight) irBeaconLight.visible = Math.floor(now / 350) % 2 === 0;
+            smokeParticles.forEach(p => {
+                p.userData.h = (p.userData.h + dt * 7.5) % 48;
+                p.position.set(m.windX * p.userData.h * 0.35 + Math.sin(now * 0.002 + p.userData.seed) * 1.4, p.userData.h, m.windZ * p.userData.h * 0.35);
+                const s = 0.6 + p.userData.h * 0.045; p.scale.set(s, s, s);
+            });
+            if (exteriorC130) { exteriorC130.position.z += 48 * dt; propsMeshes.forEach(pr => pr.rotation.z += 28 * dt); }
+            groundSquad.forEach((s, i) => { if (s.userData.headGroup) s.userData.headGroup.rotation.y = Math.sin(now * 0.0012 + i * 2) * 0.22; });
+
+            if (['BRIEF_WAIT', 'CABIN_STAND', 'CABIN_HOOK', 'CABIN_CHECK', 'CABIN_WAIT_GREEN', 'READY_JUMP'].includes(Game.phase)) {
+                if (m.type === 'AIRCRAFT' && aircraftGroup) {
+                    Game.pos.z += Game.vel.z * dt * 0.38;
+                    aircraftGroup.position.set(0, Game.pos.y, Game.pos.z);
+                    cabinTeammates.forEach(mate => {
+                        if (mate.userData.jumping && !mate.userData.jumped) {
+                            mate.position.z += 3.2 * dt;
+                            if (mate.position.z >= 3.3) { mate.position.x -= 4.8 * dt; mate.position.y -= 6.5 * dt; }
+                            if (mate.position.x < -5.5) { mate.visible = false; mate.userData.jumped = true; }
+                        }
+                    });
+                }
+            }
+            else if (Game.phase === 'TOWER_GLIDE') {
+                const t = Math.min(1, (now - Game.jumpStartTime) / 4000);
+                Game.pos.z = 2.0 + t * 31.0; Game.pos.y = 14.7 - t * 13.1;
+                Game.vel.z = 8.0; Game.vel.y = -3.3;
+                if (Game.pos.y < 6.0 && !Game.flared) { setAlert("CAPOVOLTA ORA!", "Premi CAPOVOLTA prima di toccare la sabbia!"); actionBtn.classList.add('pulse'); }
+                if (t >= 1) {
+                    finishMission(true, Game.flared
+                        ? "Capovolta da manuale nella buca della Caserma Gamerra! L'istruttore ti promuove: si sale sul C-130J!"
+                        : "Sei atterrato nella buca di sabbia con un impatto duro. La prossima volta chiudi meglio la capovolta! Prova comunque superata."
+                    );
+                }
+            }
+            else if (Game.phase === 'FREEFALL') {
+                const elapsed = (now - Game.jumpStartTime) / 1000;
+                Game.vel.y -= 9.81 * dt; Game.vel.z *= 0.96; Game.vel.x *= 0.95;
+                Game.pos.x += Game.vel.x * dt; Game.pos.y += Game.vel.y * dt; Game.pos.z += Game.vel.z * dt;
+                if (elapsed > 0.8 && Game.lastCountStep < 1) { Game.lastCountStep = 1; setAlert("1001... 1002...", "Posizione raccolta, fune in trazione!"); }
+                else if (elapsed > 1.8 && Game.lastCountStep < 2) { Game.lastCountStep = 2; setAlert("1003... 1004!", "CONTROLLO CALOTTA!"); }
+                else if (elapsed > 2.9) {
+                    if (Game.hasMalfunction) {
+                        Game.phase = 'MALFUNCTION'; Game.vel.y = -14.2; Game.pitch = 0.58;
+                        playerChute = createParachuteCanopy(m.night, false, true); worldGroup.add(playerChute);
+                        vignette.classList.add('danger'); reserveBtn.classList.remove('hidden');
+                        actionBtn.disabled = true; actionBtn.innerText = "GUASTO!";
+                        audio.playAlarm(); audio.playNoise(2.2, 520, 0.35);
+                        audio.speak("EMERGENZA VOLO", "ANOMALIA! CALOTTA A SIGARO! SVEGLIA! TIRA SUBITO LA MANIGLIA DELLA RISERVA!", 1.18, 0.72, true);
+                        setAlert("⚠️ CALOTTA A SIGARO!", "Tira subito la maniglia della RISERVA!");
+                    } else {
+                        Game.phase = 'PARACHUTE'; Game.vel.y = -4.5;
+                        audio.playNoise(1.4, 300, 0.35); audio.playTone(360, 0.3, 'triangle', 0.2);
+                        audio.speak("TU", "Millequattro! Calotta aperta e integra! Punto alla Drop Zone!", 1.1, 0.84);
+                        playerChute = createParachuteCanopy(m.night, false, false); worldGroup.add(playerChute);
+                        setAlert("CALOTTA APERTA!", "Segui il rombo giallo ◆ in bussola verso la DZ");
+                        actionBtn.disabled = false; actionBtn.innerText = "FLARE /\nCAPOVOLTA";
+                        addTimer(() => { if (Game.phase === 'PARACHUTE') setAlert("", ""); }, 3200);
+                    }
+                }
+            }
+            else if (Game.phase === 'MALFUNCTION') {
+                Game.vel.y = -14.2; Game.pos.x += m.windX * 1.4 * dt; Game.pos.z += m.windZ * 1.4 * dt;
+                Game.pos.y = Math.max(0, Game.pos.y + Game.vel.y * dt);
+                Game.alarmTick += dt; if (Game.alarmTick > 1.35) { Game.alarmTick = 0; audio.playAlarm(); }
+                if (playerChute) { playerChute.position.set(Game.pos.x, Game.pos.y, Game.pos.z); playerChute.rotation.y += 5.5 * dt; playerChute.rotation.z = Math.sin(now * 0.012) * 0.25; }
+                skyTeammates.forEach(mate => { if (mate.position.y > 0.2) mate.position.y += mate.userData.speedY * dt; });
+                if (Game.pos.y < 180 && !Game.lowAltWarned) { Game.lowAltWarned = true; audio.speak("ISTRUTTORE RADIO", "QUOTA CRITICA! MUOVITI! TIRA LA RISERVA ORA O TI SCHIANTI!", 1.22, 0.70, true); }
+                if (Game.pos.y <= 1.2) finishMission(false, "IMPATTO AD ALTA VELOCITÀ! Non hai tirato la riserva in tempo dopo l'anomalia.");
+            }
+            else if (Game.phase === 'PARACHUTE') {
+                if (!Game.flared) Game.vel.y = Game.usedReserve ? -4.9 : -4.4;
+                const steerMult = Game.usedReserve ? 0.78 : 1.0;
+                Game.yaw += (-Game.joyX * 1.18 * steerMult) * dt;
+                const forwardSpeed = (8.2 - Game.joyY * 5.2) * steerMult;
+                Game.pos.x += (-Math.sin(Game.yaw) * forwardSpeed + m.windX) * dt;
+                Game.pos.z += (-Math.cos(Game.yaw) * forwardSpeed + m.windZ) * dt;
+                Game.pos.y = Math.max(0, Game.pos.y + Game.vel.y * dt);
+
+                if (reserveChute) {
+                    reserveChute.position.set(Game.pos.x, Game.pos.y, Game.pos.z); reserveChute.rotation.y = Game.yaw;
+                    if (playerChute) { playerChute.position.set(Game.pos.x + 2.6, Game.pos.y - 1.2, Game.pos.z - 1.5); playerChute.rotation.z = 0.45; }
+                } else if (playerChute) {
+                    playerChute.position.set(Game.pos.x, Game.pos.y, Game.pos.z); playerChute.rotation.y = Game.yaw;
+                }
+                skyTeammates.forEach(mate => { if (mate.position.y > 0.2) { mate.position.y += mate.userData.speedY * dt; mate.position.x += m.windX * 0.55 * dt; mate.position.z += m.windZ * 0.55 * dt; } });
+                if (Game.pos.y < 24 && Game.pos.y > 2 && !Game.flared) { setAlert("TERRA VICINA!", "Premi FLARE / CAPOVOLTA ora!"); actionBtn.classList.add('pulse'); }
+                if (Game.pos.y <= 1.2) {
+                    const dist = Math.hypot(Game.pos.x - Game.target.x, Game.pos.z - Game.target.z);
+                    if (dist <= (Game.usedReserve ? 75 : 58)) enterGroundCutaway();
+                    else finishMission(false, `Sei atterrato a ${Math.round(dist)}m fuori dalla Drop Zone. Usa la bussola in alto (rombo giallo ◆) e riprova!`);
+                }
+            }
+            else if (Game.phase === 'GROUND_RALLY') {
+                const moveSpeed = Game.isADS ? 3.2 : 6.4;
+                const fwd = -Game.joyY, strafe = Game.joyX;
+                if (Math.hypot(fwd, strafe) > 0.08) {
+                    const vx = (-Math.sin(Game.yaw) * fwd + Math.cos(Game.yaw) * strafe) * moveSpeed;
+                    const vz = (-Math.cos(Game.yaw) * fwd - Math.sin(Game.yaw) * strafe) * moveSpeed;
+                    Game.pos.x += vx * dt; Game.pos.z += vz * dt; Game.vel.x = vx; Game.vel.z = vz;
+                    Game.walkPhase += dt * (Game.isADS ? 6.5 : 10.5);
+                    Game.stepTimer += dt;
+                    if (Game.stepTimer > (Game.isADS ? 0.55 : 0.36)) { Game.stepTimer = 0; audio.playStep(); }
+                } else { Game.vel.x = 0; Game.vel.z = 0; }
+
+                if (Math.hypot(Game.pos.x - Game.rallyPos.x, Game.pos.z - Game.rallyPos.z) <= 8.5) {
+                    finishMission(true, Game.usedReserve
+                        ? "Emergenza in volo gestita con sangue freddo, calotta sganciata e raduno completato con l'ARX-160 ai VTLM Lince insieme alla squadra!"
+                        : "Lancio impeccabile, calotta sganciata e raduno completato ai VTLM Lince con il tuo reparto della Folgore!");
+                }
+            }
+        }
+
+        function updateCameraAndHUD() {
+            const m = MISSIONS[Game.level];
+            const inCabin = m.type === 'AIRCRAFT' && ['BRIEF_WAIT', 'CABIN_STAND', 'CABIN_HOOK', 'CABIN_CHECK', 'CABIN_WAIT_GREEN', 'READY_JUMP'].includes(Game.phase);
+
+            let shakeX = 0, shakeY = 0, roll = 0;
+            if (Game.phase === 'MALFUNCTION') {
+                shakeX = (Math.random() - 0.5) * 0.22; shakeY = (Math.random() - 0.5) * 0.22;
+                roll = Math.sin(performance.now() * 0.015) * 0.14;
+            } else if (inCabin) { shakeY = Math.sin(performance.now() * 0.045) * 0.014; }
+            else if (Game.phase === 'GROUND_RALLY' && Math.hypot(Game.vel.x, Game.vel.z) > 0.5) {
+                shakeY = Math.sin(Game.walkPhase) * (Game.isADS ? 0.02 : 0.055);
+            }
+
+            if (inCabin) {
+                if (Game.cabinState === 'SEATED') camera.position.set(-1.35, Game.pos.y - 0.32 + shakeY, Game.pos.z - 2.6);
+                else if (Game.cabinState === 'AT_DOOR') camera.position.set(-1.45, Game.pos.y + 0.15 + shakeY, Game.pos.z + 3.2);
+                else camera.position.set(-0.95, Game.pos.y + 0.15 + shakeY, Game.pos.z - 2.1);
+            } else {
+                const eyeHeight = (Game.phase === 'GROUND_CUTAWAY' || Game.phase === 'GROUND_RALLY') ? 1.68 : 1.5;
+                camera.position.set(Game.pos.x + shakeX, Game.pos.y + eyeHeight + shakeY, Game.pos.z);
+            }
+            camera.rotation.set(Game.pitch, Game.yaw, roll);
+
+            // Mantieni la shadow camera centrata sul giocatore/scena per ombre sempre nitide
+            const sx = Game.phase === 'GROUND_RALLY' || Game.phase === 'GROUND_CUTAWAY' ? Game.pos.x : Game.target.x;
+            const sz = Game.phase === 'GROUND_RALLY' || Game.phase === 'GROUND_CUTAWAY' ? Game.pos.z : Game.target.z;
+            sunLight.target.position.set(sx, 0, sz);
+            sunLight.position.set(sx + 75, 115, sz + 65);
+
+            if (fpWeaponRig && fpWeaponRig.visible) {
+                const targetX = Game.isADS ? 0.0 : 0.19, targetY = Game.isADS ? -0.112 : -0.22, targetZ = Game.isADS ? -0.27 : -0.42;
+                const bobX = Math.cos(Game.walkPhase * 0.5) * (Game.isADS ? 0.003 : 0.012);
+                const bobY = Math.abs(Math.sin(Game.walkPhase)) * (Game.isADS ? 0.003 : 0.014);
+                fpWeaponRig.position.x += (targetX + bobX - fpWeaponRig.position.x) * 0.18;
+                fpWeaponRig.position.y += (targetY - bobY - fpWeaponRig.position.y) * 0.18;
+                fpWeaponRig.position.z += (targetZ - fpWeaponRig.position.z) * 0.18;
+                const targetFov = Game.isADS ? 46 : 66;
+                if (Math.abs(camera.fov - targetFov) > 0.2) { camera.fov += (targetFov - camera.fov) * 0.18; camera.updateProjectionMatrix(); }
+            }
+            if (fpGearRig && fpGearRig.visible) { fpGearRig.position.copy(camera.position); fpGearRig.rotation.set(0, Game.yaw, 0); }
+
+            document.getElementById('hud-alt').innerText = `${Math.max(0, Math.round(Game.pos.y))} m`;
+            const spd = inCabin ? 215 : (m.type === 'TOWER' && Game.phase !== 'TOWER_GLIDE' ? 0 : Math.round(Math.hypot(Game.vel.x, Game.vel.y, Game.vel.z) * 3.6));
+            document.getElementById('hud-speed').innerText = `${spd} km/h`;
+
+            const navTarget = (Game.phase === 'GROUND_CUTAWAY' || Game.phase === 'GROUND_RALLY') ? Game.rallyPos : Game.target;
+            document.getElementById('hud-dist').innerText = `${Math.round(Math.hypot(Game.pos.x - navTarget.x, Game.pos.z - navTarget.z))} m`;
+
+            const hdgDeg = ((Math.round((-Game.yaw * 180) / Math.PI) % 360) + 360) % 360;
+            const targetAngle = Math.atan2(-(navTarget.x - Game.pos.x), -(navTarget.z - Game.pos.z));
+            let relAngle = targetAngle - Game.yaw;
+            while (relAngle > Math.PI) relAngle -= Math.PI * 2;
+            while (relAngle < -Math.PI) relAngle += Math.PI * 2;
+            document.getElementById('compass-dz-marker').style.left = `${Math.max(6, Math.min(94, 50 - (relAngle / (Math.PI / 2)) * 44))}%`;
+            document.getElementById('compass-heading').innerText = `HDG ${String(hdgDeg).padStart(3, '0')}°`;
+        }
+
+        function finishMission(success, text) {
+            clearTimers(); Game.phase = 'LANDED'; Game.isADS = false;
+            camera.fov = 66; camera.updateProjectionMatrix();
+            if (fpWeaponRig) fpWeaponRig.visible = false;
+            crosshair.classList.add('hidden'); actionBtn.classList.remove('pulse', 'tactical');
+            reserveBtn.classList.add('hidden'); vignette.classList.remove('danger'); nvgOverlay.classList.add('hidden');
+            document.getElementById('ui-overlay').classList.add('hidden');
+
+            if (success && Game.level === 4) {
+                document.getElementById('brevetto-screen').classList.remove('hidden');
+                audio.playFanfare();
+                setTimeout(() => audio.speak("COMANDANTE", "Paracadutista, dalla Torre di Ardimento al lancio armato dal C-130J fino al raduno notturno ai VTLM Lince non hai mai arretrato di un passo. Indossa questo Basco Amaranto e le Ali con la Stella. Oggi sei uno di noi. Come Folgore dal cielo!", 1.02, 0.72), 600);
+                return;
+            }
+            document.getElementById('debrief-status').innerText = success ? "MISSIONE COMPIUTA! FOLGORE!" : "LANCIO FALLITO";
+            document.getElementById('debrief-status').style.color = success ? "#4ade80" : "#ef4444";
+            document.getElementById('debrief-text').innerText = text;
+            document.getElementById('next-btn').classList.toggle('hidden', !success);
+            document.getElementById('debrief-screen').classList.remove('hidden');
+            audio.playTone(success ? 620 : 180, 0.45, 'triangle');
+        }
+
+        function refreshMenuUI() {
+            const m = MISSIONS[Game.level];
+            document.getElementById('menu-stage-badge').innerText = m.badge;
+            document.getElementById('menu-mission-title').innerText = m.title;
+            document.getElementById('menu-mission-desc').innerText = m.desc;
+            document.getElementById('start-btn').innerText = Game.level === 1 ? "INIZIA ADDESTRAMENTO" : "AVVIA MISSIONE";
+            document.querySelectorAll('.stage-tab').forEach(tab => tab.classList.toggle('active', Number(tab.dataset.lvl) === Game.level));
+        }
+
+        document.querySelectorAll('.stage-tab').forEach(tab => tab.addEventListener('click', () => { Game.level = Number(tab.dataset.lvl); refreshMenuUI(); }));
+        document.getElementById('start-btn').addEventListener('click', () => {
+            audio.init();
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('ui-overlay').classList.remove('hidden');
+            startMission();
+        });
+        document.getElementById('next-btn').addEventListener('click', () => {
+            audio.init(); Game.level = Math.min(4, Game.level + 1); refreshMenuUI();
+            document.getElementById('debrief-screen').classList.add('hidden');
+            document.getElementById('menu-screen').classList.remove('hidden');
+            Game.phase = 'MENU'; buildMenuPreviewScene();
+        });
+        document.getElementById('retry-btn').addEventListener('click', () => {
+            audio.init(); document.getElementById('debrief-screen').classList.add('hidden');
+            document.getElementById('ui-overlay').classList.remove('hidden'); startMission();
+        });
+        document.getElementById('menu-btn').addEventListener('click', () => {
+            refreshMenuUI(); document.getElementById('debrief-screen').classList.add('hidden');
+            document.getElementById('menu-screen').classList.remove('hidden');
+            Game.phase = 'MENU'; buildMenuPreviewScene();
+        });
+        document.getElementById('salute-btn').addEventListener('click', () => {
+            audio.init(); audio.speak("PARACADUTISTA", "FOLGORE!", 1.18, 0.78);
+            Game.level = 1; refreshMenuUI();
+            document.getElementById('brevetto-screen').classList.add('hidden');
+            document.getElementById('menu-screen').classList.remove('hidden');
+            Game.phase = 'MENU'; buildMenuPreviewScene();
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const now = performance.now();
+            const dt = Math.min((now - lastTime) / 1000, 0.1);
+            lastTime = now;
+
+            if (Game.phase === 'MENU') {
+                // Telecamera orbitale live sulla Caserma Gamerra, Torre e Lince!
+                Game.menuAngle += dt * 0.16;
+                if (flagMesh) flagMesh.rotation.y = Math.sin(now * 0.004) * 0.22;
+                camera.position.set(Math.sin(Game.menuAngle) * 34 + 4, 16 + Math.sin(Game.menuAngle * 0.7) * 3, 22 + Math.cos(Game.menuAngle) * 34);
+                camera.lookAt(-6, 6, 22);
+            } else if (Game.phase !== 'LANDED') {
+                updatePhysics(dt);
+                updateCameraAndHUD();
+            }
+            renderer.render(scene, camera);
+        }
+
+        init3D();
+        refreshMenuUI();
+        animate();
+    </script>
+</body>
+</html>
